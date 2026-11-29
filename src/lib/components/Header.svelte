@@ -5,6 +5,7 @@
     import { goto, afterNavigate } from "$app/navigation";
     import { onMount } from "svelte";
     import SignupTip from "$lib/components/SignupTip.svelte";
+    import { pwa } from "$lib/pwa.svelte";
 
     // משתמש מחובר (מגיע מ-+layout.server דרך +layout.svelte); null = אנונימי
     let {
@@ -146,6 +147,16 @@
         <a role="menuitem" href="/successes" class="flex items-center gap-2.5 px-4 py-2.5 text-base font-bold text-white hover:bg-white/10"><span aria-hidden="true">🌟</span> ההצלחות שלנו</a>
         <a role="menuitem" href="/club" class="flex items-center gap-2.5 px-4 py-2.5 text-base font-bold text-white hover:bg-white/10"><span aria-hidden="true">🕊️</span> מועדון החברים</a>
         <a role="menuitem" href="/club/charter" class="flex items-center gap-2.5 px-4 py-2.5 text-base font-bold text-white hover:bg-white/10"><span aria-hidden="true">📜</span> אמנת יוצאים לחירות</a>
+        {#if !pwa.isStandalone}
+            <button
+                type="button"
+                role="menuitem"
+                onclick={() => { showNavMenu = false; void pwa.triggerInstall(); }}
+                class="flex w-full items-center gap-2.5 px-4 py-2.5 text-right text-base font-bold text-emerald-300 hover:bg-white/10"
+            >
+                <span aria-hidden="true">📲</span> הורד כאפליקציה
+            </button>
+        {/if}
         <div class="mt-5 mb-3 border-t border-white/20"></div>
         <div class="flex items-center gap-1.5 px-2.5 pb-2 pt-0.5" role="group" aria-label={tFn("choose_language")}>
             {#each languages as langOption}
@@ -192,10 +203,29 @@
                     role="menuitem"
                     href="/admin"
                     onclick={() => (showProfileMenu = false)}
-                    class="flex items-center gap-2.5 px-4 py-2.5 text-sm font-bold text-white hover:bg-white/10 transition-colors"
+                    class="flex items-center justify-between gap-2 px-4 py-2.5 text-sm font-bold text-white hover:bg-white/10 transition-colors"
                 >
-                    <span aria-hidden="true">🛡️</span> ניהול ומשימות
+                    <span class="flex items-center gap-2.5"><span aria-hidden="true">🛡️</span> ניהול ומשימות</span>
+                    {#if pwa.adminUnreadCount > 0}
+                        <span class="rounded-full bg-rose-500 px-1.5 py-0.5 text-[11px] font-black leading-none text-white">
+                            {pwa.adminUnreadCount}
+                        </span>
+                    {/if}
                 </a>
+                <button
+                    type="button"
+                    role="menuitem"
+                    onclick={() => void pwa.toggleAdminNotifications()}
+                    class="flex w-full items-center justify-between gap-2 px-4 py-2 text-right text-xs font-bold text-gray-200 hover:bg-white/10 transition-colors"
+                >
+                    <span class="flex items-center gap-2">
+                        <span aria-hidden="true">🔔</span>
+                        <span>התראות באפליקציה</span>
+                    </span>
+                    <span class="rounded px-1.5 py-0.5 text-[10px] font-black {pwa.notifPermission === 'granted' && pwa.notifEnabled ? 'bg-emerald-500/20 text-emerald-300' : pwa.notifPermission === 'denied' ? 'bg-rose-500/20 text-rose-300' : 'bg-white/10 text-gray-300'}">
+                        {pwa.notifPermission === 'granted' && pwa.notifEnabled ? 'פעיל' : pwa.notifPermission === 'denied' ? 'חסום' : 'הפעל'}
+                    </span>
+                </button>
                 <a
                     role="menuitem"
                     href="/protocols"
@@ -309,7 +339,7 @@
             <a
                 href="/profile"
                 onclick={() => (showProfileMenu = false)}
-                class="flex-shrink-0 rounded-full transition-transform hover:scale-105 block focus:outline-none focus:ring-2 focus:ring-purple-400/50"
+                class="relative flex-shrink-0 rounded-full transition-transform hover:scale-105 block focus:outline-none focus:ring-2 focus:ring-purple-400/50"
                 title={user.name || user.email}
                 aria-label={user.name || user.email}
                 aria-haspopup="menu"
@@ -329,6 +359,14 @@
                 {:else}
                     <span class="login-grad flex {isMobile ? 'h-9 w-9 text-xs' : 'h-12 w-12 text-lg'} items-center justify-center rounded-full border border-white/10 font-bold text-white shadow-lg" aria-hidden="true">
                         {(user.name || user.email).charAt(0).toUpperCase()}
+                    </span>
+                {/if}
+                {#if user.canManage && pwa.adminUnreadCount > 0}
+                    <span
+                        class="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-black text-white ring-2 ring-[#0f1626]"
+                        aria-label="{pwa.adminUnreadCount} התראות חדשות"
+                    >
+                        {pwa.adminUnreadCount > 99 ? '99+' : pwa.adminUnreadCount}
                     </span>
                 {/if}
             </a>
@@ -478,7 +516,17 @@
                     <p class="text-lg text-gray-100 font-extrabold group-hover:opacity-80 transition-opacity">{tFn("app_description")}</p>
                 </a>
             </div>
-            <div class="flex items-center gap-8">
+            <div class="flex items-center gap-4 lg:gap-6">
+                {#if !pwa.isStandalone}
+                    <button
+                        type="button"
+                        onclick={() => void pwa.triggerInstall()}
+                        class="flex items-center gap-1.5 rounded-lg border border-emerald-400/35 bg-emerald-500/15 px-3 py-1.5 text-sm font-bold text-emerald-200 transition-all hover:bg-emerald-500/25 hover:text-white"
+                    >
+                        <span aria-hidden="true">📲</span>
+                        <span>הורד כאפליקציה</span>
+                    </button>
+                {/if}
                 <!-- הסדר מימין לשמאל: תפריט (אודות · Freedom TV · ניהול הרשת) · שפה · משתמש -->
                 <!-- שני הקישורים האחרונים — לסופר-אדמין ולאדמיני אתרי הרשת בלבד; לשאר נשאר כפתור "אודות" רגיל -->
                 <!-- "ניהול תקציב" — לכל משתמש מחובר (צפייה); ההצבעה נקבעת בדף עצמו -->

@@ -9,6 +9,7 @@
 	import { page } from '$app/state';
 	import { replaceState } from '$app/navigation';
 	import { isOverdue, todayStr } from '$lib/teamBoard';
+	import { pwa } from '$lib/pwa.svelte';
 	import { TeamStore } from './teamStore.svelte';
 	import TaskBoard from './TaskBoard.svelte';
 	import TaskDrawer from './TaskDrawer.svelte';
@@ -101,6 +102,12 @@
 	);
 	const badge = (id: Tab) => (id === 'tasks' ? unreadTasks : id === 'reports' ? newReports : 0);
 
+	$effect(() => {
+		if (store.loaded) {
+			pwa.syncUnreadCount(unreadTasks + newReports);
+		}
+	});
+
 	const today = todayStr();
 	const myOpen = $derived(
 		store.board.tasks.filter((t) => t.status !== 'done' && t.assignees.includes(store.me?.id ?? ''))
@@ -110,18 +117,41 @@
 </script>
 
 {#if store.loaded && store.me}
-	<p class="-mt-3 mb-4 text-[14px] text-gray-400">
-		שלום {myName} 👋
-		{#if myOpen.length}
-			· יש לך
-			<button type="button" onclick={() => filterByAssignee(store.me!.id)} class="font-bold text-sky-300 hover:underline">
-				{myOpen.length} משימות פתוחות
+	<div class="-mt-3 mb-4 flex flex-wrap items-center justify-between gap-2 text-[14px] text-gray-400">
+		<p>
+			שלום {myName} 👋
+			{#if myOpen.length}
+				· יש לך
+				<button type="button" onclick={() => filterByAssignee(store.me!.id)} class="font-bold text-sky-300 hover:underline">
+					{myOpen.length} משימות פתוחות
+				</button>
+				{#if myOverdue}<span class="font-bold text-red-300">({myOverdue} באיחור)</span>{/if}
+			{:else}
+				· אין לך משימות פתוחות כרגע
+			{/if}
+		</p>
+		{#if pwa.notifPermission !== 'unsupported'}
+			<button
+				type="button"
+				onclick={() => void pwa.toggleAdminNotifications()}
+				class="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold transition-colors {pwa.notifPermission === 'granted' && pwa.notifEnabled
+					? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
+					: pwa.notifPermission === 'denied'
+						? 'border-rose-500/35 bg-rose-500/15 text-rose-200'
+						: 'border-sky-400/35 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25'}"
+				title={pwa.notifPermission === 'denied' ? 'יש לאשר התראות בהגדרות הדפדפן' : 'קבלת התראות על משימות ודיווחים'}
+			>
+				<span aria-hidden="true">🔔</span>
+				<span>
+					{pwa.notifPermission === 'granted' && pwa.notifEnabled
+						? 'התראות אפליקציה פעילות ✓'
+						: pwa.notifPermission === 'denied'
+							? 'התראות חסומות בדפדפן'
+							: 'הפעל התראות באפליקציה'}
+				</span>
 			</button>
-			{#if myOverdue}<span class="font-bold text-red-300">({myOverdue} באיחור)</span>{/if}
-		{:else}
-			· אין לך משימות פתוחות כרגע
 		{/if}
-	</p>
+	</div>
 {/if}
 
 <!-- ── לשוניות ── -->

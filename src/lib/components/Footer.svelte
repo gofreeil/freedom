@@ -2,6 +2,7 @@
     import { t, locale } from "svelte-i18n";
     import { get } from "svelte/store";
     import { OTHER_NETWORK_SITES } from "$lib/seo";
+    import { pwa } from "$lib/pwa.svelte";
     let _loc = $state(get(locale));
     $effect(() => locale.subscribe(l => (_loc = l)));
     const tFn = (k: string) => { void _loc; return get(t)(k); };
@@ -76,6 +77,17 @@
                 <a href="mailto:freedomhasbegun@gmail.com" class="hover:text-white transition-colors whitespace-nowrap" aria-label={tFn("footer.contact_email_aria")}>{tFn("contact_us")}</a>
                 <span class="text-gray-600 font-black" aria-hidden="true">|</span>
                 <a href="https://docs.google.com/forms/d/e/1FAIpQLSd54dS1D-MkSVY5PQST2pBm8cOMA5npTcA-xAgDSLQxD3OpUw/viewform?usp=header" target="_blank" rel="noopener noreferrer" class="hover:text-white transition-colors text-center leading-tight">{tFn("footer.leaders_part1")}<br class="md:hidden" /><span class="hidden md:inline">&nbsp;</span>{tFn("footer.leaders_part2")}</a>
+                {#if !pwa.isStandalone}
+                    <span class="text-gray-600 font-black" aria-hidden="true">|</span>
+                    <button
+                        type="button"
+                        onclick={() => void pwa.triggerInstall()}
+                        class="inline-flex items-center gap-1 rounded-md border border-emerald-400/35 bg-emerald-500/15 px-2 py-0.5 text-xs md:text-sm font-bold text-emerald-200 hover:bg-emerald-500/25 hover:text-white transition-colors"
+                    >
+                        <span aria-hidden="true">📲</span>
+                        <span>הורד כאפליקציה</span>
+                    </button>
+                {/if}
             </nav>
 
             <!-- Left: Copyright -->

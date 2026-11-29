@@ -7,9 +7,20 @@
 	import Header from "$lib/components/Header.svelte";
 	import Footer from "$lib/components/Footer.svelte";
 	import WelcomeScreen from "$lib/components/WelcomeScreen.svelte";
+	import PwaInstallModal from "$lib/components/PwaInstallModal.svelte";
+	import { pwa } from "$lib/pwa.svelte";
+	import { onMount } from "svelte";
 	import { navigating } from "$app/state";
 
 	let { children, data } = $props();
+
+	onMount(() => {
+		pwa.init();
+	});
+
+	$effect(() => {
+		pwa.setAdminMode(Boolean(data.user?.canManage));
+	});
 
 	let _loc = $state(get(locale) ?? 'he');
 	$effect(() => locale.subscribe((l) => (_loc = l ?? 'he')));
@@ -43,6 +54,7 @@
 
 <!-- מסך פתיחה אחרי הרשמה / התחברות — גלובלי, מופעל ע"י ?welcome ב-URL -->
 <WelcomeScreen userName={data.user?.name ?? ''} />
+<PwaInstallModal />
 
 <span class="golden-frame golden-frame-left" aria-hidden="true"></span>
 <span class="golden-frame golden-frame-right" aria-hidden="true"></span>
