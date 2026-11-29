@@ -14,10 +14,74 @@ import {
 	type BoardData,
 	type BoardOp,
 	type BoardTask,
-	type Member
+	type Member,
+	type TaskPatch
 } from '$lib/teamBoard';
 
 const POLL_MS = 30_000;
+const MAX_UNDO = 15;
+
+interface UndoEntry {
+	label: string;
+	undoOp: BoardOp;
+}
+
+function buildUndoEntry(board: BoardData, op: BoardOp): UndoEntry | null {
+	switch (op.type) {
+		case 'task.move': {
+			const t = board.tasks.find((x) => x.id === op.id);
+			if (!t) return null;
+			const sameCol = board.tasks.filter((x) => x.status === t.status);
+			const idx = sameCol.findIndex((x) => x.id === t.id);
+			const prevBeforeId = idx >= 0 && idx + 1 < sameCol.length ? sameCol[idx + 1].id : null;
+			if (t.status === op.status && prevBeforeId === op.beforeId) return null;
+			return { label: 'העברת משימה', undoOp: { type: 'task.move', id: t.id, status: t.status, beforeId: prevBeforeId } };
+		}
+		case 'task.create':
+			return { label: 'יצירת משימה', undoOp: { type: 'task.delete', id: op.id } };
+		case 'task.update': {
+			const t = board.tasks.find((x) => x.id === op.id);
+			if (!t) return null;
+			const patch: TaskPatch = {};
+			if (op.patch.title !== undefined) patch.title = t.title;
+			if (op.patch.description !== undefined) patch.description = t.description;
+			if (op.patch.status !== undefined) patch.status = t.status;
+			if (op.patch.priority !== undefined) patch.priority = t.priority;
+			if (op.patch.assignees !== undefined) patch.assignees = [...t.assignees];
+			if (op.patch.siteId !== undefined) patch.siteId = t.siteId;
+			if (op.patch.due !== undefined) patch.due = t.due;
+			return { label: 'עדכון משימה', undoOp: { type: 'task.update', id: t.id, patch } };
+		}
+		case 'check.add':
+			return { label: 'הוספת סעיף', undoOp: { type: 'check.remove', taskId: op.taskId, id: op.id } };
+		case 'check.toggle':
+			return { label: 'סימון סעיף', undoOp: { type: 'check.toggle', taskId: op.taskId, id: op.id } };
+		case 'check.remove': {
+			const t = board.tasks.find((x) => x.id === op.taskId);
+			const item = t?.checklist.find((c) => c.id === op.id);
+			if (!item) return null;
+			return { label: 'מחיקת סעיף', undoOp: { type: 'check.add', taskId: op.taskId, id: op.id, text: item.text } };
+		}
+		case 'comment.add':
+			return { label: 'הוספת תגובה', undoOp: { type: 'comment.remove', taskId: op.taskId, id: op.id } };
+		case 'report.add':
+			return { label: 'הוספת דיווח', undoOp: { type: 'report.remove', id: op.id } };
+		case 'report.react':
+			return { label: 'תגובה לדיווח', undoOp: { type: 'report.react', id: op.id, emoji: op.emoji } };
+		case 'report.reply':
+			return { label: 'תגובה לדיווח', undoOp: { type: 'report.replyRemove', reportId: op.reportId, id: op.id } };
+		case 'sheet.cell.set': {
+			const row = board.sheet?.rows.find((r) => r.id === op.rowId);
+			const prev = row?.cells[op.colId] ?? '';
+			if (prev === op.value) return null;
+			return { label: 'עריכת תא', undoOp: { type: 'sheet.cell.set', rowId: op.rowId, colId: op.colId, value: prev } };
+		}
+		case 'sheet.row.add':
+			return { label: 'הוספת שורה', undoOp: { type: 'sheet.row.remove', id: op.id } };
+		default:
+			return null;
+	}
+}
 
 interface Seen {
 	/** הביקור הראשון — כל מה שקדם לו לא מסומן כחדש */
@@ -34,7 +98,8 @@ export class TeamStore {
 	team = $state<Member[]>([]);
 	loaded = $state(false);
 	loadError = $state('');
-	toast = $state<{ type: 'ok' | 'err'; msg: string } | null>(null);
+	toast = $state<{ type: 'ok' | 'err'; msg: string; canUndo?: boolean } | null>(null);
+	undoStack = $state<UndoEntry[]>([]);
 	saving = $state(false);
 	seen = $state<Seen>({ base: '', t: {}, r: '' });
 	/** סינון לוח המשימות — כאן ולא ברכיב, כדי שגם סקירת הצוות תוכל לכוון אליו */
@@ -109,8 +174,9 @@ export class TeamStore {
 	}
 
 	/** מחיל פעולה מיד ושולח לשרת. מחזיר false אם הפעולה נדחתה מקומית. */
-	run(op: BoardOp, okMsg = ''): boolean {
+	run(op: BoardOp, okMsg = '', recordUndo = true): boolean {
 		if (!this.me) return false;
+		const undoEntry = recordUndo ? buildUndoEntry(this.board, op) : null;
 		try {
 			applyOp(this.board, op, this.me, new Date().toISOString());
 		} catch (e) {
@@ -118,6 +184,10 @@ export class TeamStore {
 			// פעולה שנכשלה באמצע יכלה להשאיר שינוי חלקי על המסך — מסנכרנים מהשרת
 			if (this.#pending === 0) this.load(true);
 			return false;
+		}
+		if (undoEntry) {
+			this.undoStack = [...this.undoStack.slice(-(MAX_UNDO - 1)), undoEntry];
+			this.flash('ok', okMsg || undoEntry.label, true);
 		}
 		this.#pending++;
 		this.saving = true;
@@ -143,15 +213,24 @@ export class TeamStore {
 				if (failed) await this.load(true);
 				else if (fresh) this.board = fresh;
 			}
-			if (!failed && okMsg) this.flash('ok', okMsg);
+			if (!failed && okMsg && !undoEntry) this.flash('ok', okMsg);
 		});
 		return true;
 	}
 
-	flash(type: 'ok' | 'err', msg: string) {
+	undo(): boolean {
+		const entry = this.undoStack[this.undoStack.length - 1];
+		if (!entry) return false;
+		this.undoStack = this.undoStack.slice(0, -1);
+		const ok = this.run(entry.undoOp, `בוטל: ${entry.label}`, false);
+		if (ok) this.flash('ok', `בוטל: ${entry.label}`, this.undoStack.length > 0);
+		return ok;
+	}
+
+	flash(type: 'ok' | 'err', msg: string, canUndo = false) {
 		clearTimeout(this.#toastTimer);
-		this.toast = { type, msg };
-		this.#toastTimer = setTimeout(() => (this.toast = null), type === 'ok' ? 3000 : 5000);
+		this.toast = { type, msg, canUndo };
+		this.#toastTimer = setTimeout(() => (this.toast = null), canUndo ? 5000 : type === 'ok' ? 3000 : 5000);
 	}
 
 	async sendSmsReminder(

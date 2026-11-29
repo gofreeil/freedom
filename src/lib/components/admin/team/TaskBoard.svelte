@@ -293,7 +293,18 @@
 		</button>
 	{/if}
 
-	<div class="ms-auto flex overflow-hidden rounded-lg border border-white/10" role="group" aria-label="תצוגה">
+	<div class="ms-auto flex items-center gap-2">
+		{#if store.undoStack.length}
+			<button
+				type="button"
+				onclick={() => store.undo()}
+				title="ביטול פעולה אחרונה ({store.undoStack[store.undoStack.length - 1].label}) · Ctrl+Z"
+				class="inline-flex items-center gap-1 rounded-lg border border-sky-500/35 bg-sky-500/15 px-2.5 py-1.5 text-[12px] font-bold text-sky-200 transition hover:bg-sky-500/25"
+			>
+				↩ צעד חזור
+			</button>
+		{/if}
+		<div class="flex overflow-hidden rounded-lg border border-white/10" role="group" aria-label="תצוגה">
 		<button
 			type="button"
 			onclick={() => setView('board')}
@@ -310,6 +321,7 @@
 		>
 			☰ רשימה
 		</button>
+		</div>
 	</div>
 </div>
 

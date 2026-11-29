@@ -114,7 +114,20 @@
 	);
 	const myOverdue = $derived(myOpen.filter((t) => isOverdue(t, today)).length);
 	const myName = $derived(store.me ? store.member(store.me.id).name.split(' ')[0] : '');
+
+	function onKeyDown(e: KeyboardEvent) {
+		if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') {
+			const el = e.target as HTMLElement | null;
+			if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
+			if (store.undoStack.length) {
+				e.preventDefault();
+				store.undo();
+			}
+		}
+	}
 </script>
+
+<svelte:window onkeydown={onKeyDown} />
 
 {#if store.loaded && store.me}
 	<div class="-mt-3 mb-4 flex flex-wrap items-center justify-between gap-2 text-[14px] text-gray-400">
@@ -221,12 +234,21 @@
 <!-- ── הודעות קצרות ── -->
 <div class="pointer-events-none fixed inset-x-0 bottom-4 z-[80] flex justify-center px-4" aria-live="polite">
 	{#if store.toast}
-		<p
-			class="pointer-events-auto rounded-xl border px-4 py-2 text-sm font-semibold shadow-2xl {store.toast.type === 'ok'
+		<div
+			class="pointer-events-auto flex items-center gap-3 rounded-xl border px-4 py-2 text-sm font-semibold shadow-2xl {store.toast.type === 'ok'
 				? 'border-emerald-500/30 bg-emerald-950/95 text-emerald-100'
 				: 'border-red-500/30 bg-red-950/95 text-red-100'}"
 		>
-			{store.toast.msg}
-		</p>
+			<span>{store.toast.msg}</span>
+			{#if store.toast.canUndo && store.undoStack.length}
+				<button
+					type="button"
+					onclick={() => store.undo()}
+					class="rounded-lg border border-white/20 bg-white/10 px-2.5 py-0.5 text-xs font-bold text-white transition hover:bg-white/20"
+				>
+					↩ צעד חזור
+				</button>
+			{/if}
+		</div>
 	{/if}
 </div>
