@@ -248,4 +248,15 @@ export class TeamStore {
 		const last = this.lastOthersActivity(task);
 		return !!last && last > (this.seen.t[task.id] ?? this.seen.base);
 	}
+
+	taskUnreadCount(task: BoardTask): number {
+		const me = this.me?.id;
+		const seenAt = this.seen.t[task.id] ?? this.seen.base;
+		let count = 0;
+		for (const e of task.entries) {
+			if (e.by !== me && e.at > seenAt) count++;
+		}
+		if (count === 0 && task.createdBy !== me && task.createdAt > seenAt) return 1;
+		return count;
+	}
 }

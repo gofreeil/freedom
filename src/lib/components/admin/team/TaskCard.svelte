@@ -31,7 +31,7 @@
 	const soon = $derived(!overdue && task.status !== 'done' && (due === 'היום' || due === 'מחר'));
 	const checks = $derived(task.checklist.length ? `${task.checklist.filter((c) => c.done).length}/${task.checklist.length}` : '');
 	const comments = $derived(task.entries.filter((e) => e.kind === 'comment').length);
-	const unread = $derived(store.isTaskUnread(task));
+	const unreadCount = $derived(store.taskUnreadCount(task));
 	const draggable = $derived(!!store.me && canEditTask(task, store.me));
 </script>
 
@@ -61,12 +61,14 @@
 		></span>
 	{/if}
 
-	{#if unread}
-		<span class="absolute -top-1 -left-1 flex h-3 w-3" title="עדכון חדש">
-			<span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-sky-400 opacity-60"></span>
-			<span class="relative inline-flex h-3 w-3 rounded-full bg-sky-400"></span>
+	{#if unreadCount}
+		<span
+			class="absolute -top-2 -left-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-sky-500 px-1.5 text-[11px] font-black text-white shadow-sm ring-2 ring-[#0f172a]"
+			title="{unreadCount} עדכונים חדשים"
+		>
+			{unreadCount}
 		</span>
-		<span class="sr-only">עדכון חדש</span>
+		<span class="sr-only">{unreadCount} עדכונים חדשים</span>
 	{/if}
 
 	<div class="flex items-start gap-2">

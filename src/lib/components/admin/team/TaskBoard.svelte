@@ -414,7 +414,7 @@
 						? 'text-gray-400 line-through'
 						: 'text-white'}"
 				>
-					{#if store.isTaskUnread(task)}<span class="me-1 inline-block h-2 w-2 rounded-full bg-sky-400" title="עדכון חדש"></span>{/if}
+					{#if store.taskUnreadCount(task)}<span class="me-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-sky-500 px-1 text-[10px] font-black text-white" title="עדכונים חדשים">{store.taskUnreadCount(task)}</span>{/if}
 					{task.title}
 				</button>
 
