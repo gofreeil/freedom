@@ -516,17 +516,7 @@
                     <p class="text-lg text-gray-100 font-extrabold group-hover:opacity-80 transition-opacity">{tFn("app_description")}</p>
                 </a>
             </div>
-            <div class="flex items-center gap-4 lg:gap-6">
-                {#if !pwa.isStandalone}
-                    <button
-                        type="button"
-                        onclick={() => void pwa.triggerInstall()}
-                        class="flex items-center gap-1.5 rounded-lg border border-emerald-400/35 bg-emerald-500/15 px-3 py-1.5 text-sm font-bold text-emerald-200 transition-all hover:bg-emerald-500/25 hover:text-white"
-                    >
-                        <span aria-hidden="true">📲</span>
-                        <span>הורד כאפליקציה</span>
-                    </button>
-                {/if}
+            <div class="flex items-center gap-8">
                 <!-- הסדר מימין לשמאל: תפריט (אודות · Freedom TV · ניהול הרשת) · שפה · משתמש -->
                 <!-- שני הקישורים האחרונים — לסופר-אדמין ולאדמיני אתרי הרשת בלבד; לשאר נשאר כפתור "אודות" רגיל -->
                 <!-- "ניהול תקציב" — לכל משתמש מחובר (צפייה); ההצבעה נקבעת בדף עצמו -->
