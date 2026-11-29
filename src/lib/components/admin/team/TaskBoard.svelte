@@ -323,7 +323,7 @@
 	</div>
 {:else if view === 'board'}
 	<!-- ── לוח: עמודת "לביצוע" מורחבת עם פונטים מוגדלים, שאר העמודות מוקטנות בשווה ── -->
-	<div class="board-grid -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 lg:mx-0 lg:grid lg:overflow-visible lg:px-0">
+	<div class="board-grid -mx-4 flex snap-x snap-mandatory items-start gap-3 overflow-x-auto px-4 pb-2 lg:mx-0 lg:grid lg:items-start lg:overflow-visible lg:px-0">
 		{#each columns as col (col.id)}
 			<section
 				aria-label={col.label}
@@ -358,8 +358,8 @@
 						<div class="h-1 rounded-full bg-sky-400" aria-hidden="true"></div>
 					{/if}
 					{#if !col.tasks.length && dropAt?.status !== col.id}
-						<p class="py-4 text-center text-[12px] text-gray-500">
-							{filtering ? 'אין משימות תואמות' : 'ריק'}
+						<p class="py-3 text-center text-[12px] text-gray-500">
+							{filtering ? 'אין משימות תואמות' : col.id === 'todo' ? 'ריק' : 'ריק · גררו משימה לכאן'}
 						</p>
 					{/if}
 				</div>
@@ -447,7 +447,7 @@
 <style>
 	@media (min-width: 1024px) {
 		.board-grid {
-			grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr);
+			grid-template-columns: minmax(0, 2.2fr) minmax(11rem, 0.9fr) minmax(11rem, 0.9fr);
 		}
 	}
 </style>
