@@ -333,84 +333,11 @@
 />
 
 <section bind:this={sectionEl} class="space-y-3">
-	<div bind:this={sentinelEl} class="h-0 w-full" aria-hidden="true"></div>
-	{#if pinned}
-		<div style="height: {pinBox.height}px" aria-hidden="true"></div>
-	{/if}
-	<!-- כותרת ובורר תצוגה קומפקטי — מוקפא בגלילה -->
-	<div
-		bind:this={headerEl}
-		style={pinned ? `position: fixed; top: 6px; left: ${pinBox.left}px; width: ${pinBox.width}px; z-index: 40;` : ''}
-		class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#0d1721]/95 px-3 py-2 shadow-lg backdrop-blur-md"
-	>
-		<div class="flex flex-wrap items-center gap-2">
-			<h2 class="flex items-center gap-1.5 text-base font-black text-white sm:text-lg">
-				<span aria-hidden="true">🛡️</span> צוות הרכזים והאדמינים
-			</h2>
-			<div class="flex items-center gap-1.5">
-				<button
-					type="button"
-					onclick={() => stepHistory('undo')}
-					disabled={historyBusy || !nextUndo}
-					title={nextUndo ? `אחורה (${undoStack.length}): ${nextUndo.label || nextUndo.siteId || 'שינוי'}` : 'אין שינוי קודם לביטול'}
-					aria-label={nextUndo ? `אחורה: ${nextUndo.label || nextUndo.siteId || 'שינוי'}` : 'אין שינוי קודם לביטול'}
-					class="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-[#161e30] text-xl leading-none text-gray-100 transition hover:bg-[#222c44] disabled:cursor-not-allowed disabled:opacity-35"
-				>
-					↩
-				</button>
-				<button
-					type="button"
-					onclick={() => stepHistory('redo')}
-					disabled={historyBusy || !nextRedo}
-					title={nextRedo ? `קדימה (${redoStack.length}): ${nextRedo.label || nextRedo.siteId || 'שינוי'}` : 'אין שינוי לשחזור'}
-					aria-label={nextRedo ? `קדימה: ${nextRedo.label || nextRedo.siteId || 'שינוי'}` : 'אין שינוי לשחזור'}
-					class="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-[#161e30] text-xl leading-none text-gray-100 transition hover:bg-[#222c44] disabled:cursor-not-allowed disabled:opacity-35"
-				>
-					↪
-				</button>
-			</div>
-
-			{#if activeSubTab === 'sites'}
-				<div class="flex flex-wrap items-center gap-1.5">
-					<button
-						type="button"
-						onclick={() => (editMode = !editMode)}
-						disabled={!panel}
-						class="rounded-xl px-3 py-1.5 text-xs font-bold transition disabled:opacity-40 {editMode
-							? 'bg-gradient-to-r from-amber-500 to-pink-600 text-white hover:opacity-90'
-							: 'border border-white/10 bg-[#1b2335] text-gray-300 hover:bg-[#272f3f]'}"
-					>
-						{editMode ? 'סיום עריכה' : '✏️ עריכת פרטי קשר'}
-					</button>
-
-					<button
-						type="button"
-						onclick={() => (showNewRoleModal = true)}
-						class="inline-flex items-center gap-1 rounded-xl border border-purple-500/30 bg-purple-500/15 px-3 py-1.5 text-xs font-bold text-purple-200 transition hover:bg-purple-500/25"
-					>
-						<span>✨</span> מנה אדמין לתפקיד
-					</button>
-
-					<button
-						type="button"
-						onclick={() => (showNewFullRoleModal = true)}
-						disabled={!panel}
-						class="inline-flex items-center gap-1 rounded-xl border border-emerald-500/30 bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-200 transition hover:bg-emerald-500/25 disabled:opacity-40"
-					>
-						<span>➕</span> הוסף תפקיד
-					</button>
-				</div>
-			{/if}
-
-			{#if historyNotice}
-				<span class="text-xs font-bold {historyNotice.ok ? 'text-emerald-300' : 'text-red-400'}">
-					{historyNotice.ok ? '✓ ' : ''}{historyNotice.text}
-				</span>
-			{/if}
-			{#if orderError}
-				<span class="text-xs font-semibold text-red-400">{orderError}</span>
-			{/if}
-		</div>
+	<!-- שורת כותרת ובורר תצוגה (לא מוקפאת) -->
+	<div class="flex flex-wrap items-center justify-between gap-2.5">
+		<h2 class="flex items-center gap-2 text-base font-black text-white sm:text-xl">
+			<span aria-hidden="true">🛡️</span> צוות הרכזים והאדמינים
+		</h2>
 
 		<!-- בורר שתי התצוגות: לפי תפקידים / לפי משתמשי הרשת -->
 		<div class="flex items-center rounded-xl border border-white/10 bg-[#161e30] p-1 text-xs">
@@ -442,6 +369,89 @@
 	{/if}
 
 	{#if activeSubTab === 'sites'}
+		<!-- סרגל פיצ'רים של ראש הטבלה — מוקפא בגלילה -->
+		<div bind:this={sentinelEl} class="h-0 w-full" aria-hidden="true"></div>
+		{#if pinned}
+			<div style="height: {pinBox.height}px" aria-hidden="true"></div>
+		{/if}
+		<div
+			bind:this={headerEl}
+			style={pinned ? `position: fixed; top: 8px; left: ${pinBox.left}px; width: ${pinBox.width}px; z-index: 40;` : ''}
+			class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-3.5 py-2 backdrop-blur-md transition-shadow {pinned
+				? 'border-sky-400/25 bg-[#0e1726]/95 shadow-2xl shadow-black/50'
+				: 'border-white/10 bg-[#141c2f]/95 shadow-sm'}"
+		>
+			<div class="flex flex-wrap items-center gap-2">
+				<!-- חיצי אחורה וקדימה -->
+				<div class="flex items-center gap-1 rounded-xl border border-white/10 bg-[#0d1424] p-0.5">
+					<button
+						type="button"
+						onclick={() => stepHistory('undo')}
+						disabled={historyBusy || !nextUndo}
+						title={nextUndo ? `אחורה (${undoStack.length}): ${nextUndo.label || nextUndo.siteId || 'שינוי'}` : 'אין שינוי קודם לביטול'}
+						aria-label={nextUndo ? `אחורה: ${nextUndo.label || nextUndo.siteId || 'שינוי'}` : 'אין שינוי קודם לביטול'}
+						class="flex h-8 w-8 items-center justify-center rounded-lg text-lg leading-none text-gray-100 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-30"
+					>
+						↩
+					</button>
+					<button
+						type="button"
+						onclick={() => stepHistory('redo')}
+						disabled={historyBusy || !nextRedo}
+						title={nextRedo ? `קדימה (${redoStack.length}): ${nextRedo.label || nextRedo.siteId || 'שינוי'}` : 'אין שינוי לשחזור'}
+						aria-label={nextRedo ? `קדימה: ${nextRedo.label || nextRedo.siteId || 'שינוי'}` : 'אין שינוי לשחזור'}
+						class="flex h-8 w-8 items-center justify-center rounded-lg text-lg leading-none text-gray-100 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-30"
+					>
+						↪
+					</button>
+				</div>
+
+				<div class="hidden h-5 w-px bg-white/10 sm:block" aria-hidden="true"></div>
+
+				<!-- כפתורי פעולה -->
+				<button
+					type="button"
+					onclick={() => (editMode = !editMode)}
+					disabled={!panel}
+					class="rounded-xl px-3.5 py-1.5 text-xs font-bold transition disabled:opacity-40 {editMode
+						? 'bg-gradient-to-r from-amber-500 to-pink-600 text-white shadow hover:opacity-90'
+						: 'border border-white/10 bg-[#1b2335] text-gray-200 hover:bg-[#272f3f]'}"
+				>
+					{editMode ? '✓ סיום עריכה' : '✏️ עריכת פרטי קשר'}
+				</button>
+
+				<button
+					type="button"
+					onclick={() => (showNewRoleModal = true)}
+					class="inline-flex items-center gap-1.5 rounded-xl border border-purple-500/30 bg-purple-500/15 px-3.5 py-1.5 text-xs font-bold text-purple-200 transition hover:bg-purple-500/25"
+				>
+					<span>✨</span> מנה אדמין לתפקיד
+				</button>
+
+				<button
+					type="button"
+					onclick={() => (showNewFullRoleModal = true)}
+					disabled={!panel}
+					class="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/15 px-3.5 py-1.5 text-xs font-bold text-emerald-200 transition hover:bg-emerald-500/25 disabled:opacity-40"
+				>
+					<span>➕</span> הוסף תפקיד
+				</button>
+			</div>
+
+			{#if historyNotice || orderError}
+				<div class="flex items-center gap-2 text-xs font-bold">
+					{#if historyNotice}
+						<span class={historyNotice.ok ? 'text-emerald-300' : 'text-red-400'}>
+							{historyNotice.ok ? '✓ ' : ''}{historyNotice.text}
+						</span>
+					{/if}
+					{#if orderError}
+						<span class="text-red-400">{orderError}</span>
+					{/if}
+				</div>
+			{/if}
+		</div>
+
 		<!-- ── תצוגה 1: לפי תפקידים ואתרים ── -->
 		<div class="overflow-x-auto rounded-2xl border border-white/10 bg-[#141c2f] p-3">
 			{#if panel}
