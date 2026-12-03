@@ -12,14 +12,14 @@
 
 	let { data } = $props();
 
-	type TabKey = 'admin' | 'budget' | 'tv' | 'protocols' | 'conference' | 'achievements' | 'successes';
+	type TabKey = 'admin' | 'coordinators' | 'budget' | 'tv' | 'protocols' | 'conference' | 'achievements' | 'successes';
 	let activeTab = $state<TabKey>(data.user.canManage ? 'admin' : (data.canVote ? 'budget' : 'conference'));
 
 	onMount(() => {
 		const params = new URLSearchParams(window.location.search);
 		const t = params.get('tab') as TabKey | null;
 		if (t && (
-			(t === 'admin' && data.user.canManage) ||
+			((t === 'admin' || t === 'coordinators') && data.user.canManage) ||
 			t === 'budget' ||
 			t === 'tv' ||
 			t === 'conference' ||
@@ -148,19 +148,32 @@
 					<span>הישגי יוצאים לחירות</span>
 				</button>
 			{/if}
+
+			{#if data.user.canManage}
+				<button
+					type="button"
+					onclick={() => switchTab('coordinators')}
+					class="flex items-center gap-2 rounded-xl px-3 sm:px-4 py-2 text-xs sm:text-sm font-bold transition-all cursor-pointer {activeTab === 'coordinators' ? 'bg-sky-500/25 text-sky-200 border border-sky-400/40 shadow-sm' : 'text-gray-300 hover:text-white hover:bg-white/5 border border-transparent'}"
+				>
+					<span aria-hidden="true">🛡️</span>
+					<span>מינוי רכזים</span>
+				</button>
+			{/if}
 		</div>
 
 		<!-- תוכן הכרטיסייה הפתוחה -->
 		<div class="p-2 sm:p-4">
 			{#if activeTab === 'admin' && data.user.canManage}
 				<div class="py-2">
-					<TeamWorkspace>
-						{#if data.panel}
-							<NetworkAdminsEditor panelData={data.panel} />
-						{:else}
-							<NetworkAdmins />
-						{/if}
-					</TeamWorkspace>
+					<TeamWorkspace />
+				</div>
+			{:else if activeTab === 'coordinators' && data.user.canManage}
+				<div class="py-2">
+					{#if data.panel}
+						<NetworkAdminsEditor panelData={data.panel} />
+					{:else}
+						<NetworkAdmins />
+					{/if}
 				</div>
 			{:else if activeTab === 'budget'}
 				<BudgetView canVote={data.canVote} />

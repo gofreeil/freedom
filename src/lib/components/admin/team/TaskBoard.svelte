@@ -13,6 +13,7 @@
 		priorityOf,
 		statusOf,
 		todayStr,
+		waLink,
 		type BoardTask,
 		type TaskStatus
 	} from '$lib/teamBoard';
@@ -188,7 +189,64 @@
 		'rounded-full border px-3 py-1 text-[13px] font-semibold transition whitespace-nowrap';
 	const SELECT =
 		'rounded-lg border border-white/10 bg-[#1b2335] px-2 py-1.5 text-[13px] text-gray-200 focus:border-sky-500 focus:outline-none';
+	const openByMember = $derived.by(() => {
+		const map = new Map<string, number>();
+		for (const t of store.board.tasks) {
+			if (t.status === 'done') continue;
+			for (const a of t.assignees) map.set(a, (map.get(a) ?? 0) + 1);
+		}
+		return map;
+	});
+
+	function selectMember(id: string) {
+		const next = store.filter.assignee === id ? '' : id;
+		store.filter.assignee = next;
+		store.filter.scope = 'all';
+		if (next) newAssignee = next;
+	}
 </script>
+
+<!-- ── סרגל תקשורת וסינון מהיר עם האדמינים ── -->
+{#if store.team.length}
+	<div class="mb-3 flex items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:thin]">
+		<span class="shrink-0 text-[11px] font-bold text-gray-400 pl-1">צוות:</span>
+		{#each store.team as m (m.id)}
+			{@const active = f.assignee === m.id}
+			{@const openCnt = openByMember.get(m.id) ?? 0}
+			{@const wa = m.phone ? waLink(m.phone, `היי ${m.name}, `) : ''}
+			<div
+				class="flex shrink-0 items-center rounded-xl border transition {active
+					? 'border-sky-400/60 bg-sky-500/20 text-white'
+					: 'border-white/10 bg-[#141c2f] text-gray-300 hover:border-white/20'}"
+			>
+				<button
+					type="button"
+					onclick={() => selectMember(m.id)}
+					title={active ? 'הסר סינון' : `סנן משימות ושייך משימה ל-${m.name}`}
+					class="flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold cursor-pointer"
+				>
+					<MemberAvatar member={m} cls="h-5 w-5 text-[10px]" />
+					<span>{m.name}</span>
+					{#if openCnt > 0}
+						<span class="rounded-full bg-white/10 px-1.5 text-[10px] font-black text-sky-300">{openCnt}</span>
+					{/if}
+				</button>
+				{#if wa}
+					<a
+						href={wa}
+						target="_blank"
+						rel="noopener"
+						title={`שלח הודעת וואטסאפ ל-${m.name}`}
+						aria-label={`שלח וואטסאפ ל-${m.name}`}
+						class="border-r border-white/10 px-2 py-1 text-xs text-emerald-400 hover:bg-emerald-500/15 rounded-l-xl transition"
+					>
+						💬
+					</a>
+				{/if}
+			</div>
+		{/each}
+	</div>
+{/if}
 
 <!-- ── הוספה מהירה ── -->
 <form onsubmit={quickAdd} class="mb-4 flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-[#161e30] p-2.5">

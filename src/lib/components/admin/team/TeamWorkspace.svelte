@@ -17,7 +17,7 @@
 	import TeamOverview from './TeamOverview.svelte';
 	import GoogleCalendarPanel from './GoogleCalendarPanel.svelte';
 
-	let { children }: { children: Snippet } = $props();
+	let { children }: { children?: Snippet } = $props();
 
 	const store = new TeamStore();
 
@@ -25,13 +25,17 @@
 		{ id: 'tasks', label: 'משימות', icon: '📋' },
 		{ id: 'reports', label: 'דיווחי פעילות', icon: '📣' },
 		{ id: 'overview', label: 'סקירת צוות', icon: '📊' },
-		{ id: 'coordinators', label: 'צוות הרכזים', icon: '🛡️' }
+		{ id: 'coordinators', label: 'מינוי רכזים', icon: '🛡️' }
 	] as const;
 	type Tab = (typeof TABS)[number]['id'];
 
 	const isSuper = $derived(Boolean(page.data.user?.isSuperAdmin && store.me?.isSuper !== false));
 	const visibleTabs = $derived(
-		TABS.filter((t) => t.id === 'tasks' || t.id === 'reports' || isSuper)
+		TABS.filter((t) => {
+			if (t.id === 'tasks' || t.id === 'reports') return true;
+			if (t.id === 'coordinators') return Boolean(children) && isSuper;
+			return isSuper;
+		})
 	);
 
 	const initialTab = page.url.searchParams.get('tab');
@@ -193,7 +197,7 @@
 </div>
 
 <div role="tabpanel" id="panel-{tab}" aria-labelledby="tab-{tab}">
-	{#if tab === 'coordinators' && isSuper}
+	{#if tab === 'coordinators' && isSuper && children}
 		{@render children()}
 	{:else if store.loadError && !store.loaded}
 		<div class="rounded-2xl border border-red-500/25 bg-red-500/10 p-4 text-sm text-red-200">
