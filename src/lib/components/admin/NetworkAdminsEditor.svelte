@@ -289,10 +289,37 @@
 		}
 	}
 
+	// ── הקפאת ההדר בגלילה (עוקף overflow-x: hidden ב-body ששובר sticky) ──
+	let sectionEl = $state<HTMLElement | null>(null);
+	let sentinelEl = $state<HTMLDivElement | null>(null);
+	let headerEl = $state<HTMLDivElement | null>(null);
+	let pinned = $state(false);
+	let pinBox = $state({ left: 0, width: 0, height: 0 });
+
+	function updatePin() {
+		if (!sentinelEl || !headerEl || !sectionEl) {
+			pinned = false;
+			return;
+		}
+		const sRect = sentinelEl.getBoundingClientRect();
+		const secRect = sectionEl.getBoundingClientRect();
+		const h = headerEl.offsetHeight;
+		const shouldPin = sRect.top <= 6 && secRect.bottom > h + 32;
+		if (shouldPin) {
+			const baseRect = sentinelEl.getBoundingClientRect();
+			pinBox = { left: baseRect.left, width: baseRect.width, height: h };
+			pinned = true;
+		} else {
+			pinned = false;
+		}
+	}
+
 	const GRID_COLS = SITE_ROWS_GRID_COLS;
 </script>
 
 <svelte:window
+	onscroll={updatePin}
+	onresize={updatePin}
 	ondragover={(e) => {
 		if (e.dataTransfer?.types?.includes('Files')) {
 			e.preventDefault();
@@ -305,9 +332,17 @@
 	}}
 />
 
-<section class="space-y-3">
+<section bind:this={sectionEl} class="space-y-3">
+	<div bind:this={sentinelEl} class="h-0 w-full" aria-hidden="true"></div>
+	{#if pinned}
+		<div style="height: {pinBox.height}px" aria-hidden="true"></div>
+	{/if}
 	<!-- כותרת ובורר תצוגה קומפקטי — מוקפא בגלילה -->
-	<div class="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#0d1721]/95 px-3 py-2 shadow-lg backdrop-blur-md">
+	<div
+		bind:this={headerEl}
+		style={pinned ? `position: fixed; top: 6px; left: ${pinBox.left}px; width: ${pinBox.width}px; z-index: 40;` : ''}
+		class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#0d1721]/95 px-3 py-2 shadow-lg backdrop-blur-md"
+	>
 		<div class="flex flex-wrap items-center gap-2">
 			<h2 class="flex items-center gap-1.5 text-base font-black text-white sm:text-lg">
 				<span aria-hidden="true">🛡️</span> צוות הרכזים והאדמינים
