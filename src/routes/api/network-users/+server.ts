@@ -108,6 +108,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		communityId?: string;
 		avatarUrl?: string;
 		appRole?: string;
+		showInAbout?: boolean;
 		siteMeta?: CustomSiteMeta;
 	};
 
@@ -125,6 +126,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	const communityId = String(body.communityId ?? '').trim();
 	const avatarUrl = String(body.avatarUrl ?? '').trim();
 	const appRole = String(body.appRole ?? '').trim();
+	const showInAbout = body.showInAbout !== false;
 
 	if (!siteId) return json({ error: 'siteId חסר' }, { status: 400 });
 
@@ -144,36 +146,40 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	}
 
 	try {
-		// שמירה על התמונה והמטא-דאטה הקיימים של האתר — לא דורסים בשיוך משתמש!
-		let keptAvatar: string | undefined;
-		let existingMeta: CustomSiteMeta | undefined;
+		let finalSiteMeta: CustomSiteMeta | undefined = cleanSiteMeta;
 		let beforeAdmin: SiteAdminsMap[string] | null = null;
-		try {
-			const existingData = await getSiteAdmins(auth.jwt);
-			const existing = existingData.admins[siteId] ?? null;
-			beforeAdmin = existing ? structuredClone(existing) : null;
-			keptAvatar = existing?.avatarUrl || DEFAULT_SITE_AVATARS[siteId] || undefined;
-			existingMeta = existing?.siteMeta;
-		} catch {
-			keptAvatar = DEFAULT_SITE_AVATARS[siteId] || undefined;
+		let nextAdmin: SiteAdminsMap[string] | null = null;
+
+		// 1. שמירה במפת siteAdmins (רק אם בוחרים להציג באודותינו; אחרת שומרים על הראשון ללא דריסה)
+		if (showInAbout) {
+			let keptAvatar: string | undefined;
+			let existingMeta: CustomSiteMeta | undefined;
+			try {
+				const existingData = await getSiteAdmins(auth.jwt);
+				const existing = existingData.admins[siteId] ?? null;
+				beforeAdmin = existing ? structuredClone(existing) : null;
+				keptAvatar = existing?.avatarUrl || DEFAULT_SITE_AVATARS[siteId] || undefined;
+				existingMeta = existing?.siteMeta;
+			} catch {
+				keptAvatar = DEFAULT_SITE_AVATARS[siteId] || undefined;
+			}
+
+			finalSiteMeta = cleanSiteMeta ?? existingMeta;
+
+			nextAdmin = {
+				adminEmail,
+				adminName,
+				role: role || undefined,
+				phone: phone || undefined,
+				communityId: communityId || undefined,
+				avatarUrl: adminName ? (avatarUrl || keptAvatar) : undefined,
+				siteMeta: finalSiteMeta,
+				updatedAt: new Date().toISOString(),
+				updatedBy: auth.email
+			};
+
+			await setSiteAdmin(auth.jwt, siteId, nextAdmin);
 		}
-
-		const finalSiteMeta = cleanSiteMeta ?? existingMeta;
-
-		const nextAdmin = {
-			adminEmail,
-			adminName,
-			role: role || undefined,
-			phone: phone || undefined,
-			communityId: communityId || undefined,
-			avatarUrl: adminName ? (avatarUrl || keptAvatar) : undefined,
-			siteMeta: finalSiteMeta,
-			updatedAt: new Date().toISOString(),
-			updatedBy: auth.email
-		};
-
-		// 1. שמירה במפת siteAdmins (שמירה בשרת המשותף)
-		await setSiteAdmin(auth.jwt, siteId, nextAdmin);
 
 		// 2. עדכון הרשאות app_role ב-Strapi עבור המשתמש, אם הוגדר אימייל
 		if (adminEmail && appRole) {
@@ -207,14 +213,19 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			adminEmail,
 			phone,
 			role,
+			showInAbout,
 			siteMeta: finalSiteMeta,
-			historyEntry: {
-				kind: 'site',
-				siteId,
-				label: finalSiteMeta?.name || siteId,
-				before: beforeAdmin,
-				after: nextAdmin
-			}
+			...(showInAbout
+				? {
+						historyEntry: {
+							kind: 'site',
+							siteId,
+							label: finalSiteMeta?.name || siteId,
+							before: beforeAdmin,
+							after: nextAdmin
+						}
+					}
+				: {})
 		});
 	} catch (e: any) {
 		console.error('[network-users crown failed]:', e);

@@ -19,7 +19,7 @@
 		site?: (FreedomSite & { admin?: any }) | null;
 		user?: StrapiUserItem | null;
 		onclose: () => void;
-		onassigned: (result: { siteId: string; adminName: string; adminEmail: string; phone: string; role: string; historyEntry?: any }) => void;
+		onassigned: (result: { siteId: string; adminName: string; adminEmail: string; phone: string; role: string; showInAbout?: boolean; historyEntry?: any }) => void;
 	} = $props();
 
 	// חיפוש משתמשים
@@ -42,6 +42,7 @@
 			: (SITE_PREDEFINED_ROLES['state_auditor']?.roleTitle ?? '')
 	);
 
+	let showInAbout = $state(true);
 	let saving = $state(false);
 	let errorMsg = $state('');
 
@@ -131,7 +132,8 @@
 					phone: selectedUser.phone,
 					role: finalRole,
 					communityId: String(selectedUser.id),
-					appRole
+					appRole,
+					showInAbout
 				})
 			});
 
@@ -144,6 +146,7 @@
 				adminEmail: jsonRes.adminEmail,
 				phone: jsonRes.phone,
 				role: jsonRes.role,
+				showInAbout: jsonRes.showInAbout !== false,
 				historyEntry: jsonRes.historyEntry
 			});
 			onclose();
@@ -369,16 +372,32 @@
 				/>
 			</div>
 
+			<!-- בחירת אופן המינוי: החלפה באודותינו או אדמין נוסף ללא דריסה -->
+			<div class="rounded-xl border border-white/10 bg-[#1b2335]/80 p-3 space-y-2">
+				<p class="text-xs font-bold text-gray-200">האם להציג בעמוד אודותינו?</p>
+				<label class="flex items-start gap-2 cursor-pointer text-xs text-gray-200">
+					<input type="radio" name="show-in-about" checked={showInAbout} onchange={() => (showInAbout = true)} class="mt-0.5 accent-amber-500" />
+					<span><strong>כן — הצג באודותינו</strong> (יחליף את האדמין הראשי של האתר אם כבר ישנו)</span>
+				</label>
+				<label class="flex items-start gap-2 cursor-pointer text-xs text-gray-200">
+					<input type="radio" name="show-in-about" checked={!showInAbout} onchange={() => (showInAbout = false)} class="mt-0.5 accent-emerald-500" />
+					<span><strong>לא — אדמין נוסף ללא דריסה</strong> (יקבל גישת ניהול מלאה באתר + רשות הצבעה ביוצאים לחירות, בלי להופיע באודותינו)</span>
+				</label>
+			</div>
+
 			<!-- הסבר הרשאות אוטומטיות -->
 			<div class="rounded-xl border border-sky-500/20 bg-sky-500/10 p-3 text-xs text-sky-200 space-y-1">
 				<p class="font-bold flex items-center gap-1.5">
 					<span>⚡</span> הרשאות שמופעלות מיד בעת ההכתרה:
 				</p>
 				<ul class="list-disc list-inside space-y-0.5 text-[11px] text-sky-300/90">
-					<li>גישה מלאה ללוח המשימות של הרשת (`/admin`) ולתיוג משימות</li>
-					<li>זיהוי אוטומטי בכניסה באמצעות האימייל או הטלפון הנייד (SMS)</li>
+					<li>גישה מלאה ללוח המשימות של הרשת (`/admin`) ורשות הצבעה בתקציב</li>
 					<li>הענקת הרשאת אדמין ב-Strapi (`app_role`) עבור האתר שהוא מנהל</li>
-					<li>הצגת כרטיס הרכז בעמוד האודות ובפרטי יצירת הקשר באתר</li>
+					{#if showInAbout}
+						<li>הצגת כרטיס הרכז בעמוד האודות ובפרטי יצירת הקשר באתר</li>
+					{:else}
+						<li>שמירה על האדמין הקיים באודותינו ללא דריסה</li>
+					{/if}
 				</ul>
 			</div>
 		</div>

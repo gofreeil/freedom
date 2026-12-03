@@ -204,7 +204,11 @@
 	}
 
 	// עדכון מיידי של האתר ברשימה המקומית אחרי הכתרה
-	function handleAssigned(result: { siteId: string; adminName: string; adminEmail: string; phone: string; role: string; historyEntry?: any }) {
+	function handleAssigned(result: { siteId: string; adminName: string; adminEmail: string; phone: string; role: string; showInAbout?: boolean; historyEntry?: any }) {
+		if (result.showInAbout === false) {
+			flashHistory(true, `${result.adminName} מונה כאדמין נוסף (גישת ניהול והצבעה, ללא הופעה באודותינו)`);
+			return;
+		}
 		if (result.historyEntry) pushHistory(result.historyEntry);
 		if (!panel) return;
 		const target = panel.sites.find((s) => s.id === result.siteId);
