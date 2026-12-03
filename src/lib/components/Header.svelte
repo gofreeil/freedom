@@ -218,7 +218,7 @@
                     onclick={() => (showProfileMenu = false)}
                     class="flex items-center gap-2.5 px-4 py-2.5 text-sm font-bold text-white hover:bg-white/10 transition-colors"
                 >
-                    <span aria-hidden="true">👥</span> ניהול רכזים
+                    <span aria-hidden="true">👥</span> מינוי רכזים
                 </a>
                 <a
                     role="menuitem"
