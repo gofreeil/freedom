@@ -1,5 +1,6 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
+import { markSignedOut } from '$lib/server/signedOut';
 
 /**
  * ניתוק אמיתי. signOut של Auth.js מוחק רק את עוגיית הסשן המקומית — העוגייה
@@ -7,10 +8,11 @@ import type { RequestHandler } from './$types';
  * ממשיכים לזהות את המשתמש אוטומטית (ובלחיצת SSO אחת הוא חוזר גם כאן) — מסוכן
  * במיוחד במחשב משותף. הקליינט קורא לכאן לפני signOut. אותו דפוס כמו באתר הקהילה.
  */
-export const POST: RequestHandler = async ({ cookies }) => {
+export const POST: RequestHandler = async ({ cookies, url }) => {
 	// העוגייה נכתבת עם domain בפרודקשן — המחיקה חייבת domain זהה.
 	// מוחקים גם וריאנט host-only ליתר ביטחון (dev / עוגיות ישנות).
 	cookies.delete('gofreeil-auth', { path: '/', domain: '.gofreeil.com' });
 	cookies.delete('gofreeil-auth', { path: '/' });
+	markSignedOut(cookies, url);
 	return json({ ok: true });
 };

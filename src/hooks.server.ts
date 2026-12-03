@@ -89,7 +89,7 @@ const setSharedSsoCookie: Handle = async ({ event, resolve }) => {
 				sameSite: 'lax',
 				path: '/',
 				domain: '.gofreeil.com',
-				maxAge: 60 * 60 * 24 * 90, // 90 ימים
+				maxAge: 60 * 60 * 24 * 365,
 			});
 		}
 	} catch { /* ignore - session unavailable */ }
