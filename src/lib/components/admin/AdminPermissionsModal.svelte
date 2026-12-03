@@ -15,15 +15,21 @@
 
 	let {
 		target,
-		onclose
+		onclose,
+		onupdated
 	}: {
 		target: InspectAdminTarget;
 		onclose: () => void;
+		onupdated?: (nextRole: string) => void;
 	} = $props();
 
 	let loading = $state(false);
 	let liveUser = $state<StrapiUserItem | null>(null);
+	let savedRole = $state<string | null>(null);
+	let selectedRole = $state('');
+	let saving = $state(false);
 	let fetchErr = $state('');
+	let saveMsg = $state<{ ok: boolean; text: string } | null>(null);
 
 	onMount(async () => {
 		const q = target.email?.trim() || target.phone?.trim() || target.name?.trim();
@@ -46,8 +52,9 @@
 		}
 	});
 
-	const appRole = $derived(liveUser?.appRole ?? target.appRole ?? '');
-	const isSuper = $derived(appRole === 'super_admin' || target.email?.toLowerCase() === 'yahavanter@gmail.com');
+	const appRole = $derived(savedRole ?? liveUser?.appRole ?? target.appRole ?? '');
+	const isOwner = $derived(target.email?.trim().toLowerCase() === 'yahavanter@gmail.com');
+	const isSuper = $derived(appRole === 'super_admin' || isOwner);
 	const isSiteAdmin = $derived(
 		!!appRole &&
 			appRole !== 'user' &&
@@ -75,6 +82,52 @@
 	});
 
 	const aboutNames = $derived(target.aboutSiteNames ?? []);
+
+	// רשימת אפשרויות הניהול לשינוי ישיר
+	const roleOptions = $derived.by(() => {
+		const opts: Array<{ value: string; label: string }> = [
+			{ value: 'super_admin', label: '👑 super_admin — סופר-אדמין (כל האתרים)' }
+		];
+		const seen = new Set(['super_admin', 'user']);
+		for (const [siteId, cfg] of Object.entries(SITE_PREDEFINED_ROLES)) {
+			if (seen.has(cfg.appRole)) continue;
+			seen.add(cfg.appRole);
+			const s = SITES.find((x) => x.id === siteId);
+			opts.push({ value: cfg.appRole, label: `${s?.name ?? siteId} (${cfg.appRole})` });
+		}
+		if (appRole && !seen.has(appRole)) {
+			opts.push({ value: appRole, label: `${appRole} (תפקיד נוכחי)` });
+		}
+		opts.push({ value: 'user', label: '👤 user — משתמש רגיל (ללא הרשאות ניהול)' });
+		return opts;
+	});
+
+	$effect(() => {
+		if (!selectedRole && appRole) selectedRole = appRole;
+	});
+
+	async function updateRole(nextRole: string) {
+		if (!target.email?.trim() || saving || isOwner || !nextRole) return;
+		saving = true;
+		saveMsg = null;
+		try {
+			const res = await fetch('/api/network-users', {
+				method: 'PATCH',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ email: target.email, appRole: nextRole })
+			});
+			const body = await res.json().catch(() => ({}));
+			if (!res.ok) throw new Error(body?.error || 'העדכון נכשל');
+			savedRole = nextRole;
+			selectedRole = nextRole;
+			saveMsg = { ok: true, text: `עודכן בהצלחה ל-${nextRole}` };
+			onupdated?.(nextRole);
+		} catch (e: any) {
+			saveMsg = { ok: false, text: e?.message || 'עדכון ההרשאה נכשל' };
+		} finally {
+			saving = false;
+		}
+	}
 </script>
 
 <svelte:window
@@ -191,6 +244,52 @@
 					</div>
 				</div>
 			</div>
+
+			<!-- ניהול ושינוי ההרשאה ישירות -->
+			{#if target.email && !isOwner}
+				<div class="space-y-2 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3">
+					<label for="perm-role-select" class="block font-bold text-amber-200">
+						ניהול הרשאות (שינוי תפקיד ב-Strapi):
+					</label>
+					<div class="flex items-center gap-2">
+						<select
+							id="perm-role-select"
+							bind:value={selectedRole}
+							disabled={saving || loading}
+							class="min-w-0 flex-1 rounded-lg border border-white/15 bg-[#1b2335] px-2.5 py-1.5 text-xs text-white focus:border-amber-400 focus:outline-none"
+						>
+							{#each roleOptions as opt (opt.value)}
+								<option value={opt.value}>{opt.label}</option>
+							{/each}
+						</select>
+						<button
+							type="button"
+							onclick={() => updateRole(selectedRole)}
+							disabled={saving || loading || !selectedRole || selectedRole === appRole}
+							class="flex-shrink-0 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-black text-slate-950 transition hover:bg-amber-400 disabled:opacity-40"
+						>
+							{saving ? 'שומר…' : 'שמור'}
+						</button>
+					</div>
+					{#if appRole && appRole !== 'user'}
+						<button
+							type="button"
+							onclick={() => updateRole('user')}
+							disabled={saving || loading}
+							class="text-[11px] font-bold text-red-300 hover:text-red-200 disabled:opacity-40"
+						>
+							🗑️ הסר הרשאות ניהול (החזר ל-user)
+						</button>
+					{/if}
+					{#if saveMsg}
+						<p class="text-[11px] font-bold {saveMsg.ok ? 'text-emerald-300' : 'text-red-300'}">
+							{saveMsg.ok ? '✓ ' : ''}{saveMsg.text}
+						</p>
+					{/if}
+				</div>
+			{:else if !target.email}
+				<p class="text-[11px] text-gray-400">לא מוגדר אימייל לשורה זו — לא ניתן לנהל הרשאות Strapi מכאן.</p>
+			{/if}
 		</div>
 
 		<div class="flex justify-end border-t border-white/10 px-4 py-2.5">

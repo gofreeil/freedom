@@ -232,3 +232,48 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		return json({ error: e?.message ?? 'שמירת המינוי נכשלה' }, { status: 502 });
 	}
 };
+
+/** PATCH { email, appRole } — עדכון ישיר של תפקיד ההרשאה (app_role) ב-Strapi מתוך חלונית ההרשאות */
+export const PATCH: RequestHandler = async ({ request, locals }) => {
+	const auth = await authorizeSuper(locals);
+	if (auth instanceof Response) return auth;
+
+	let body: { email?: string; appRole?: string };
+	try {
+		body = await request.json();
+	} catch {
+		return json({ error: 'קלט לא תקין' }, { status: 400 });
+	}
+
+	const email = String(body.email ?? '').trim().toLowerCase();
+	const appRole = String(body.appRole ?? '').trim();
+	if (!email) return json({ error: 'חסר אימייל משתמש' }, { status: 400 });
+	if (email === 'yahavanter@gmail.com') {
+		return json({ error: 'אי אפשר לשנות את הרשאת בעל האתר' }, { status: 400 });
+	}
+	if (!/^[a-z0-9_]{2,40}$/.test(appRole)) {
+		return json({ error: 'שם תפקיד לא תקין' }, { status: 400 });
+	}
+
+	try {
+		const res = await fetch(`${STRAPI_URL}/api/network-users/set-role`, {
+			method: 'POST',
+			headers: {
+				Authorization: `Bearer ${auth.jwt}`,
+				'Content-Type': 'application/json'
+			},
+			body: JSON.stringify({ email, appRole }),
+			signal: AbortSignal.timeout(8000)
+		});
+		if (!res.ok) {
+			const errData = await res.json().catch(() => ({}));
+			return json(
+				{ error: errData?.error?.message || `עדכון ההרשאה נכשל (${res.status})` },
+				{ status: 502 }
+			);
+		}
+		return json({ ok: true, email, appRole });
+	} catch (e: any) {
+		return json({ error: e?.message ?? 'שגיאת רשת בעדכון ההרשאה' }, { status: 502 });
+	}
+};
