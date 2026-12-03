@@ -7,7 +7,7 @@
 // אם מישהו אחר שמר בין הקריאה לכתיבה (409), קוראים שוב ומחילים את הפעולה מחדש.
 // ============================================================
 import { STRAPI_URL } from './strapiAuth';
-import { getPublicSiteAdmins, normalizePhone } from './siteAdmins';
+import { getPublicSiteAdmins, normalizePhone, SITE_META_PREFIX } from './siteAdmins';
 import { superAdminEmails } from './superAdmin';
 import { gravatarUrl } from './gravatar';
 import { displayAvatarUrl } from './avatarProxy';
@@ -82,6 +82,7 @@ export async function teamRoster(board: BoardData): Promise<Member[]> {
 
 	const byId = new Map<string, Member>();
 	for (const siteId of siteIds) {
+		if (siteId.startsWith(SITE_META_PREFIX)) continue;
 		const a = admins[siteId];
 		if (!a?.adminName && !a?.adminEmail && !a?.phone) continue;
 		const email = (a.adminEmail ?? '').trim().toLowerCase();
