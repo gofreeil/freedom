@@ -16,10 +16,10 @@
 		     ולא כאן. שתי סיבות: (1) תג גלובלי מקדים את התג הפר-דפי ב-HTML, וכל שיתוף
 		     היה מציג את כותרת דף הבית; (2) og:image חייב להיות כתובת מוחלטת — הנתיב
 		     היחסי שהיה כאן פשוט לא נטען ע"י פייסבוק/וואטסאפ. -->
-		<!-- preload ל-LCP assets: ה-poster של רקע הוידאו וה-thumbnail של YouTube מופיעים על המסך הראשון.
-		     preconnect ל-i.ytimg.com מקצר את ה-handshake לתמונה הזו. -->
+		<!-- preload ל-LCP assets: ה-poster של רקע הוידאו וה-thumbnail של הסרטון מופיעים על המסך הראשון.
+		     preconnect ל-tv.gofreeil.com מקצר את ה-handshake לתמונה ולנגן. -->
 		<link rel="preload" as="image" type="image/webp" href="/images/bg-poster.webp" fetchpriority="high" />
-		<link rel="preconnect" href="https://i.ytimg.com" crossorigin />
+		<link rel="preconnect" href="https://tv.gofreeil.com" crossorigin />
 		<link rel="dns-prefetch" href="https://www.youtube-nocookie.com" />
 		<!-- הגופן Heebo מתארח אצלנו (@font-face ב-app.css, הקבצים ב-static/fonts).
 		     ה-preconnect וה-preload לגוגל-פונטס הוסרו: הם היו בקשה לשרת חיצוני עבור

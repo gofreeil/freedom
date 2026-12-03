@@ -727,12 +727,12 @@
 	<div class="text-card video-card">
 		<div
 			class="relative w-full overflow-hidden rounded-xl shadow-2xl"
-			style="padding-top:{videoPlaying ? '56.25%' : '46.875%'}"
+			style="padding-top:56.25%"
 		>
 			{#if videoPlaying}
 				<iframe
 					class="absolute inset-0 h-full w-full"
-					src="https://www.youtube-nocookie.com/embed/CjBbU2ZOsa8?start=2&autoplay=1"
+					src="https://tv.gofreeil.com/videoEmbed/115?autoplay=1"
 					title={tFn("page.video.title")}
 					frameborder="0"
 					allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
@@ -747,12 +747,11 @@
 					aria-label={tFn("page.video.play_aria")}
 				>
 					<img
-						src="https://i.ytimg.com/vi/CjBbU2ZOsa8/sddefault.jpg"
+						src="https://tv.gofreeil.com/videos/video_261203202825_v0908/video_261203202825_v0908.jpg"
 						alt={tFn("page.video.title")}
 						width="640"
-						height="480"
+						height="360"
 						class="h-full w-full object-cover"
-						style="object-position:50% 33%"
 						loading="eager"
 						fetchpriority="high"
 						decoding="async"
