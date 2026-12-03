@@ -23,7 +23,8 @@
 		canDown = false,
 		onmove,
 		oncrown,
-		onhistory
+		onhistory,
+		oninspect
 	}: {
 		site: FreedomSite & { admin: Admin | null };
 		editMode?: boolean;
@@ -36,6 +37,8 @@
 		oncrown?: (site: any) => void;
 		/** דיווח שינוי להיסטוריית אחורה/קדימה */
 		onhistory?: (entry: any) => void;
+		/** פתיחת חלונית פירוט הרשאות האדמין */
+		oninspect?: (site: any) => void;
 	} = $props();
 
 	// ערכי הטופס — מקומיים כדי לא לאבד הקלדה בזמן שמירה/שגיאה.
@@ -368,7 +371,14 @@
 			</button>
 			<input type="file" accept="image/*" hidden bind:this={fileInput} onchange={onFileChosen} />
 		{:else}
-			<div class="h-[86px] w-[86px] flex-shrink-0 overflow-hidden rounded-full border border-white/15 bg-[#1b2335]">
+			<button
+				type="button"
+				onclick={() => hasAdmin && oninspect?.(site)}
+				disabled={!hasAdmin}
+				title={hasAdmin ? 'לחצו לצפייה בהרשאות האדמין' : ''}
+				aria-label={hasAdmin ? `הרשאות של ${name || 'האדמין'}` : 'אין אדמין ממונה'}
+				class="h-[86px] w-[86px] flex-shrink-0 overflow-hidden rounded-full border border-white/15 bg-[#1b2335] transition {hasAdmin ? 'cursor-pointer hover:border-amber-400/70 hover:ring-2 hover:ring-amber-400/25' : 'cursor-default'}"
+			>
 				{#if avatar && !avatarBroken}
 					<img
 						src={avatar}
@@ -381,7 +391,7 @@
 				{:else}
 					<div class="flex h-full w-full items-center justify-center text-lg" aria-hidden="true">👤</div>
 				{/if}
-			</div>
+			</button>
 		{/if}
 	</div>
 
@@ -521,8 +531,19 @@
 		{/if}
 	</div>
 
-	<!-- יצירת קשר -->
+	<!-- יצירת קשר והרשאות -->
 	<div class="flex items-center justify-center gap-1">
+		{#if hasAdmin && oninspect}
+			<button
+				type="button"
+				onclick={() => oninspect?.(site)}
+				title="צפה בהרשאות שהאדמין קיבל"
+				aria-label="צפה בהרשאות האדמין"
+				class="{contactBtnCls} hover:border-amber-400/50"
+			>
+				🔑
+			</button>
+		{/if}
 		{#if waHref}
 			<a href={waHref} target="_blank" rel="noopener" title="וואטסאפ" aria-label="וואטסאפ" class={contactBtnCls}>💬</a>
 		{:else}

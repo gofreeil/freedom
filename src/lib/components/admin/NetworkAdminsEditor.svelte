@@ -12,6 +12,7 @@
 	import NetworkUsersTab from '$lib/components/admin/NetworkUsersTab.svelte';
 	import UserCrownModal from '$lib/components/admin/UserCrownModal.svelte';
 	import NewFullRoleModal, { type CreatedFullRole } from '$lib/components/admin/NewFullRoleModal.svelte';
+	import AdminPermissionsModal, { type InspectAdminTarget } from '$lib/components/admin/AdminPermissionsModal.svelte';
 	import { SITE_ROWS_GRID_COLS } from '$lib/components/admin/sitesGrid';
 
 	type Panel = {
@@ -28,10 +29,44 @@
 	// מצב עריכה לטבלת האתרים
 	let editMode = $state(false);
 
-	// מודאל הכתרה ומודאל יצירת תפקיד שלם
+	// מודאל הכתרה, מודאל יצירת תפקיד שלם ומודאל צפייה בהרשאות
 	let crownTargetSite = $state<any | null>(null);
+	let inspectTarget = $state<InspectAdminTarget | null>(null);
 	let showNewRoleModal = $state(false);
 	let showNewFullRoleModal = $state(false);
+
+	function aboutSiteNamesFor(email: string, name: string) {
+		const em = email.trim().toLowerCase();
+		const nm = name.trim();
+		return sites
+			.filter((s) => s.admin && ((em && s.admin.adminEmail?.trim().toLowerCase() === em) || (!em && nm && s.admin.adminName?.trim() === nm)))
+			.map((s) => s.name);
+	}
+
+	function inspectSiteAdmin(site: any) {
+		if (!site?.admin) return;
+		const em = site.admin.adminEmail ?? '';
+		const nm = site.admin.adminName ?? '';
+		inspectTarget = {
+			name: nm,
+			email: em,
+			phone: site.admin.phone ?? '',
+			avatar: site.admin.avatar ?? '',
+			aboutSiteNames: aboutSiteNamesFor(em, nm)
+		};
+	}
+
+	function inspectNetworkUser(u: any) {
+		const nm = u.nickname || u.username || u.email;
+		inspectTarget = {
+			name: nm,
+			email: u.email ?? '',
+			phone: u.phone ?? '',
+			avatar: u.avatarUrl ?? '',
+			appRole: u.appRole ?? 'user',
+			aboutSiteNames: aboutSiteNamesFor(u.email ?? '', nm)
+		};
+	}
 
 	// סדר האתרים
 	const ORDER_KEY = 'admin:sitesOrder';
@@ -347,6 +382,7 @@
 							onmove={(dir) => move(i, dir)}
 							oncrown={(s) => (crownTargetSite = s)}
 							onhistory={pushHistory}
+							oninspect={inspectSiteAdmin}
 						/>
 					{/each}
 				</div>
@@ -407,9 +443,13 @@
 		</div>
 	{:else}
 		<!-- ── תצוגה 2: כלל משתמשי הרשת (Strapi) ── -->
-		<NetworkUsersTab onassigned={handleAssigned} />
+		<NetworkUsersTab onassigned={handleAssigned} oninspect={inspectNetworkUser} />
 	{/if}
 </section>
+
+{#if inspectTarget}
+	<AdminPermissionsModal target={inspectTarget} onclose={() => (inspectTarget = null)} />
+{/if}
 
 <!-- מודאל הכתרת אדמין לאתר נבחר -->
 {#if crownTargetSite}

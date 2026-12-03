@@ -7,7 +7,7 @@
 	import type { StrapiUserItem } from '$lib/networkRoles';
 	import UserCrownModal from './UserCrownModal.svelte';
 
-	let { onassigned }: { onassigned: (res: any) => void } = $props();
+	let { onassigned, oninspect }: { onassigned: (res: any) => void; oninspect?: (u: StrapiUserItem) => void } = $props();
 
 	let q = $state('');
 	let loading = $state(false);
@@ -120,9 +120,14 @@
 										</div>
 									{/if}
 								</div>
-								<div class="font-bold text-white">
+								<button
+									type="button"
+									onclick={() => oninspect?.(u)}
+									class="font-bold text-white hover:text-amber-300 transition text-right"
+									title="הצג הרשאות"
+								>
 									{u.nickname || u.username || 'ללא שם'}
-								</div>
+								</button>
 							</div>
 						</td>
 
@@ -155,11 +160,22 @@
 						<!-- תפקיד -->
 						<td class="px-3.5 py-2 whitespace-nowrap">
 							{#if u.appRole && u.appRole !== 'user'}
-								<span class="rounded bg-purple-500/20 px-1.5 py-0.5 text-[11px] font-bold text-purple-300">
-									{u.appRole}
-								</span>
+								<button
+									type="button"
+									onclick={() => oninspect?.(u)}
+									title="לחצו לצפייה בהרשאות"
+									class="rounded bg-purple-500/20 px-1.5 py-0.5 text-[11px] font-bold text-purple-300 hover:bg-purple-500/35 transition"
+								>
+									🔑 {u.appRole}
+								</button>
 							{:else}
-								<span class="text-gray-500">משתמש</span>
+								<button
+									type="button"
+									onclick={() => oninspect?.(u)}
+									class="text-gray-500 hover:text-gray-300 transition"
+								>
+									משתמש
+								</button>
 							{/if}
 						</td>
 
