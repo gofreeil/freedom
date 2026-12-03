@@ -6,7 +6,7 @@
 import { json } from '@sveltejs/kit';
 import { isSuperAdmin } from '$lib/server/superAdmin';
 import { STRAPI_URL } from '$lib/server/strapiAuth';
-import { setSiteAdmin, getSiteAdmins, normalizePhone, DEFAULT_SITE_AVATARS, type CustomSiteMeta } from '$lib/server/siteAdmins';
+import { setSiteAdmin, getSiteAdmins, normalizePhone, DEFAULT_SITE_AVATARS, type CustomSiteMeta, type SiteAdminsMap } from '$lib/server/siteAdmins';
 import { SITE_PREDEFINED_ROLES, type StrapiUserItem } from '$lib/networkRoles';
 import type { RequestHandler } from './$types';
 
@@ -147,9 +147,11 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		// שמירה על התמונה והמטא-דאטה הקיימים של האתר — לא דורסים בשיוך משתמש!
 		let keptAvatar: string | undefined;
 		let existingMeta: CustomSiteMeta | undefined;
+		let beforeAdmin: SiteAdminsMap[string] | null = null;
 		try {
 			const existingData = await getSiteAdmins(auth.jwt);
-			const existing = existingData.admins[siteId];
+			const existing = existingData.admins[siteId] ?? null;
+			beforeAdmin = existing ? structuredClone(existing) : null;
 			keptAvatar = existing?.avatarUrl || DEFAULT_SITE_AVATARS[siteId] || undefined;
 			existingMeta = existing?.siteMeta;
 		} catch {
@@ -158,8 +160,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 
 		const finalSiteMeta = cleanSiteMeta ?? existingMeta;
 
-		// 1. שמירה במפת siteAdmins (שמירה בשרת המשותף)
-		await setSiteAdmin(auth.jwt, siteId, {
+		const nextAdmin = {
 			adminEmail,
 			adminName,
 			role: role || undefined,
@@ -169,7 +170,10 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			siteMeta: finalSiteMeta,
 			updatedAt: new Date().toISOString(),
 			updatedBy: auth.email
-		});
+		};
+
+		// 1. שמירה במפת siteAdmins (שמירה בשרת המשותף)
+		await setSiteAdmin(auth.jwt, siteId, nextAdmin);
 
 		// 2. עדכון הרשאות app_role ב-Strapi עבור המשתמש, אם הוגדר אימייל
 		if (adminEmail && appRole) {
@@ -196,7 +200,22 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			});
 		}
 
-		return json({ ok: true, siteId, adminName, adminEmail, phone, role, siteMeta: finalSiteMeta });
+		return json({
+			ok: true,
+			siteId,
+			adminName,
+			adminEmail,
+			phone,
+			role,
+			siteMeta: finalSiteMeta,
+			historyEntry: {
+				kind: 'site',
+				siteId,
+				label: finalSiteMeta?.name || siteId,
+				before: beforeAdmin,
+				after: nextAdmin
+			}
+		});
 	} catch (e: any) {
 		console.error('[network-users crown failed]:', e);
 		return json({ error: e?.message ?? 'שמירת המינוי נכשלה' }, { status: 502 });

@@ -22,7 +22,8 @@
 		canUp = false,
 		canDown = false,
 		onmove,
-		oncrown
+		oncrown,
+		onhistory
 	}: {
 		site: FreedomSite & { admin: Admin | null };
 		editMode?: boolean;
@@ -33,6 +34,8 @@
 		onmove?: (dir: -1 | 1) => void;
 		/** פתיחת מודאל הכתרת אדמין מ-Strapi */
 		oncrown?: (site: any) => void;
+		/** דיווח שינוי להיסטוריית אחורה/קדימה */
+		onhistory?: (entry: any) => void;
 	} = $props();
 
 	// ערכי הטופס — מקומיים כדי לא לאבד הקלדה בזמן שמירה/שגיאה.
@@ -51,14 +54,26 @@
 	// svelte-ignore state_referenced_locally
 	let siteUrlVal = $state(site.url ?? '');
 
-	// סנכרון אם הנתונים מתעדכנים מבחוץ (למשל אחרי הכתרה במודאל)
+	// סנכרון אם הנתונים מתעדכנים מבחוץ (למשל אחרי הכתרה במודאל או אחורה/קדימה)
 	$effect(() => {
+		siteNameVal = site.name ?? '';
+		siteUrlVal = site.url ?? '';
+		siteImageOverride = '';
+		avatarUrl = '';
+		avatarBroken = false;
+		imgOk = true;
 		if (site.admin) {
 			name = site.admin.adminName ?? '';
 			role = site.admin.role ?? '';
 			email = site.admin.adminEmail ?? '';
 			phone = site.admin.phone ?? '';
 			communityId = site.admin.communityId ?? '';
+		} else {
+			name = '';
+			role = '';
+			email = '';
+			phone = '';
+			communityId = '';
 		}
 	});
 	// תמונה *חדשה* שנבחרה עכשיו בקרופר. ריק = התמונה הקיימת נשארת כמו שהיא —
@@ -280,6 +295,7 @@
 			busy = false;
 			if (result.type === 'success') {
 				flashOk(isRemove ? 'הוסר' : 'נשמר ✓');
+				if (result.data?.historyEntry) onhistory?.(result.data.historyEntry);
 				if (isRemove) {
 					// מנקה רק את נתוני האדמין (המסגרות והתמונה) — שורת האתר עצמה קבועה ולא נמחקת
 					name = '';

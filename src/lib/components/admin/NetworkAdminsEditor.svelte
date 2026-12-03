@@ -5,7 +5,9 @@
 	// 1. לפי תפקידים ואתרים: בחירת משתמש מ-Strapi לכל תפקיד/אתר.
 	// 2. לפי משתמשי הרשת: חיפוש בכל משתמשי ה-Strapi והכתרתם לתפקיד קיים/חדש.
 	// ============================================================
-	import type { ComponentProps } from 'svelte';
+	import { onMount, type ComponentProps } from 'svelte';
+	import { deserialize } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
 	import SiteAdminRow from '$lib/components/admin/SiteAdminRow.svelte';
 	import NetworkUsersTab from '$lib/components/admin/NetworkUsersTab.svelte';
 	import UserCrownModal from '$lib/components/admin/UserCrownModal.svelte';
@@ -69,6 +71,109 @@
 		} catch {}
 	}
 
+	// ── היסטוריית שינויים (אחורה / קדימה) — תמונה, מלל, תפקיד או סדר ──
+	type HistoryEntry = {
+		kind: 'site' | 'order';
+		siteId?: string;
+		label?: string;
+		before: any;
+		after: any;
+	};
+	const HISTORY_KEY = 'admin:networkHistory';
+	let undoStack = $state<HistoryEntry[]>([]);
+	let redoStack = $state<HistoryEntry[]>([]);
+	let historyBusy = $state(false);
+	let historyNotice = $state<{ ok: boolean; text: string } | null>(null);
+	let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+
+	function flashHistory(ok: boolean, text: string) {
+		historyNotice = { ok, text };
+		clearTimeout(noticeTimer);
+		if (ok) noticeTimer = setTimeout(() => (historyNotice = null), 3000);
+	}
+
+	onMount(() => {
+		try {
+			const saved = JSON.parse(localStorage.getItem(HISTORY_KEY) || '{}');
+			if (Array.isArray(saved.undo)) undoStack = saved.undo.slice(-15);
+			if (Array.isArray(saved.redo)) redoStack = saved.redo.slice(-15);
+		} catch {}
+	});
+
+	function saveHistory() {
+		let u = undoStack.slice(-15);
+		let r = redoStack.slice(-15);
+		// אם יש תמונות כבדות ו-localStorage מתמלא, מקצצים צעדים ישנים עד שנכנס
+		while (u.length || r.length) {
+			try {
+				localStorage.setItem(HISTORY_KEY, JSON.stringify({ undo: u, redo: r }));
+				return;
+			} catch {
+				if (u.length >= r.length && u.length) u = u.slice(1);
+				else if (r.length) r = r.slice(1);
+				else return;
+			}
+		}
+		try {
+			localStorage.setItem(HISTORY_KEY, JSON.stringify({ undo: [], redo: [] }));
+		} catch {}
+	}
+
+	function pushHistory(entry: HistoryEntry | null | undefined) {
+		if (!entry) return;
+		undoStack = [...undoStack.slice(-14), entry];
+		redoStack = [];
+		saveHistory();
+	}
+
+	async function stepHistory(dir: 'undo' | 'redo') {
+		if (historyBusy) return;
+		const src = dir === 'undo' ? undoStack : redoStack;
+		const item = src[src.length - 1];
+		if (!item) return;
+
+		const snapshot = dir === 'undo' ? item.before : item.after;
+		historyBusy = true;
+		historyNotice = null;
+		try {
+			const body = new FormData();
+			body.set('payload', JSON.stringify({ kind: item.kind, siteId: item.siteId, snapshot }));
+			const res = await fetch('?/restore', {
+				method: 'POST',
+				headers: { 'x-sveltekit-action': 'true' },
+				body
+			});
+			const result = deserialize(await res.text());
+			if (result.type === 'success') {
+				if (dir === 'undo') {
+					undoStack = undoStack.slice(0, -1);
+					redoStack = [...redoStack.slice(-14), item];
+				} else {
+					redoStack = redoStack.slice(0, -1);
+					undoStack = [...undoStack.slice(-14), item];
+				}
+				saveHistory();
+				if (item.kind === 'order' && Array.isArray(snapshot)) {
+					order = snapshot;
+				}
+				flashHistory(true, `${dir === 'undo' ? 'הוחזר' : 'שוחזר'}: ${item.label || item.siteId || 'שינוי'}`);
+				await invalidateAll();
+			} else {
+				const errMsg = result.type === 'failure' && typeof result.data?.error === 'string'
+					? result.data.error
+					: 'השחזור נכשל — נסו שוב';
+				flashHistory(false, errMsg);
+			}
+		} catch {
+			flashHistory(false, 'שגיאת רשת בשחזור — נסו שוב');
+		} finally {
+			historyBusy = false;
+		}
+	}
+
+	const nextUndo = $derived(undoStack[undoStack.length - 1]);
+	const nextRedo = $derived(redoStack[redoStack.length - 1]);
+
 	async function saveOrder(next: string[]) {
 		orderError = '';
 		try {
@@ -80,6 +185,10 @@
 				body
 			});
 			if (!res.ok) throw new Error(String(res.status));
+			const parsed = deserialize(await res.text());
+			if (parsed.type === 'success' && parsed.data?.historyEntry) {
+				pushHistory(parsed.data.historyEntry as HistoryEntry);
+			}
 		} catch {
 			orderError = 'שמירת הסדר נכשלה — נסו שוב';
 		}
@@ -95,7 +204,8 @@
 	}
 
 	// עדכון מיידי של האתר ברשימה המקומית אחרי הכתרה
-	function handleAssigned(result: { siteId: string; adminName: string; adminEmail: string; phone: string; role: string }) {
+	function handleAssigned(result: { siteId: string; adminName: string; adminEmail: string; phone: string; role: string; historyEntry?: any }) {
+		if (result.historyEntry) pushHistory(result.historyEntry);
 		if (!panel) return;
 		const target = panel.sites.find((s) => s.id === result.siteId);
 		if (target) {
@@ -159,9 +269,36 @@
 <section class="space-y-3">
 	<!-- כותרת ובורר תצוגה קומפקטי -->
 	<div class="flex flex-wrap items-center justify-between gap-2.5">
-		<h2 class="flex items-center gap-2 text-base font-black text-white sm:text-xl">
-			<span aria-hidden="true">🛡️</span> צוות הרכזים והאדמינים
-		</h2>
+		<div class="flex flex-wrap items-center gap-2">
+			<h2 class="flex items-center gap-2 text-base font-black text-white sm:text-xl">
+				<span aria-hidden="true">🛡️</span> צוות הרכזים והאדמינים
+			</h2>
+			<div class="flex items-center gap-1.5">
+				<button
+					type="button"
+					onclick={() => stepHistory('undo')}
+					disabled={historyBusy || !nextUndo}
+					title={nextUndo ? `אחורה: ${nextUndo.label || nextUndo.siteId || 'שינוי'}` : 'אין שינוי קודם לביטול'}
+					class="rounded-lg border border-white/10 bg-[#161e30] px-2.5 py-1 text-xs font-bold text-gray-200 transition hover:bg-[#222c44] disabled:cursor-not-allowed disabled:opacity-35"
+				>
+					↩ אחורה{undoStack.length ? ` (${undoStack.length})` : ''}
+				</button>
+				<button
+					type="button"
+					onclick={() => stepHistory('redo')}
+					disabled={historyBusy || !nextRedo}
+					title={nextRedo ? `קדימה: ${nextRedo.label || nextRedo.siteId || 'שינוי'}` : 'אין שינוי לשחזור'}
+					class="rounded-lg border border-white/10 bg-[#161e30] px-2.5 py-1 text-xs font-bold text-gray-200 transition hover:bg-[#222c44] disabled:cursor-not-allowed disabled:opacity-35"
+				>
+					↪ קדימה{redoStack.length ? ` (${redoStack.length})` : ''}
+				</button>
+			</div>
+			{#if historyNotice}
+				<span class="text-xs font-bold {historyNotice.ok ? 'text-emerald-300' : 'text-red-400'}">
+					{historyNotice.ok ? '✓ ' : ''}{historyNotice.text}
+				</span>
+			{/if}
+		</div>
 
 		<!-- בורר שתי התצוגות: לפי תפקידים / לפי משתמשי הרשת -->
 		<div class="flex items-center rounded-xl border border-white/10 bg-[#161e30] p-1 text-xs">
@@ -205,6 +342,7 @@
 							canDown={i < sites.length - 1}
 							onmove={(dir) => move(i, dir)}
 							oncrown={(s) => (crownTargetSite = s)}
+							onhistory={pushHistory}
 						/>
 					{/each}
 				</div>

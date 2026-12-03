@@ -19,7 +19,7 @@
 		site?: (FreedomSite & { admin?: any }) | null;
 		user?: StrapiUserItem | null;
 		onclose: () => void;
-		onassigned: (result: { siteId: string; adminName: string; adminEmail: string; phone: string; role: string }) => void;
+		onassigned: (result: { siteId: string; adminName: string; adminEmail: string; phone: string; role: string; historyEntry?: any }) => void;
 	} = $props();
 
 	// חיפוש משתמשים
@@ -143,7 +143,8 @@
 				adminName: jsonRes.adminName,
 				adminEmail: jsonRes.adminEmail,
 				phone: jsonRes.phone,
-				role: jsonRes.role
+				role: jsonRes.role,
+				historyEntry: jsonRes.historyEntry
 			});
 			onclose();
 		} catch (err: any) {

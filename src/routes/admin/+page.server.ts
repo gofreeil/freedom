@@ -209,8 +209,10 @@ export const actions: Actions = {
 		// שונתה" — לוקחים את הקיימת מהשרת במקום למחוק אותה בכל שמירת שדה.
 		let keptAvatar = '';
 		let existingSiteMeta: SiteAdminsMap[string]['siteMeta'];
+		let beforeAdmin: SiteAdminsMap[string] | null = null;
 		try {
-			const existing = (await getSiteAdmins(jwt)).admins[siteId];
+			const existing = (await getSiteAdmins(jwt)).admins[siteId] ?? null;
+			beforeAdmin = existing ? structuredClone(existing) : null;
 			existingSiteMeta = existing?.siteMeta;
 			if (!avatarUrl) {
 				keptAvatar = existing?.avatarUrl ?? '';
@@ -239,23 +241,35 @@ export const actions: Actions = {
 				}
 			: undefined;
 
+		const nextAdmin = {
+			adminEmail,
+			adminName,
+			role: role || undefined,
+			phone: phone || undefined,
+			communityId: communityId || undefined,
+			avatarUrl: avatarUrl || keptAvatar || undefined,
+			siteMeta: updatedMeta,
+			updatedAt: new Date().toISOString(),
+			updatedBy: me.email ?? ''
+		};
+
 		try {
-			await setSiteAdmin(jwt, siteId, {
-				adminEmail,
-				adminName,
-				role: role || undefined,
-				phone: phone || undefined,
-				communityId: communityId || undefined,
-				avatarUrl: avatarUrl || keptAvatar || undefined,
-				siteMeta: updatedMeta,
-				updatedAt: new Date().toISOString(),
-				updatedBy: me.email ?? ''
-			});
+			await setSiteAdmin(jwt, siteId, nextAdmin);
 		} catch (e) {
 			console.error('site-admins save failed:', e);
 			return fail(502, { siteId, error: 'השמירה בשרת המשותף נכשלה — נסו שוב' });
 		}
-		return { siteId, saved: true };
+		return {
+			siteId,
+			saved: true,
+			historyEntry: {
+				kind: 'site',
+				siteId,
+				label: updatedMeta?.name || knownSite?.name || siteId,
+				before: beforeAdmin,
+				after: nextAdmin
+			}
+		};
 	},
 
 	// ביטול מינוי אדמין
@@ -264,13 +278,30 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const siteId = String(form.get('siteId') ?? '');
 		if (!getSite(siteId) && !isValidCustomSiteId(siteId)) return fail(400, { siteId, error: 'אתר לא מוכר' });
+		let beforeAdmin: SiteAdminsMap[string] | null = null;
+		try {
+			const existing = (await getSiteAdmins(jwt)).admins[siteId] ?? null;
+			beforeAdmin = existing ? structuredClone(existing) : null;
+		} catch {
+			beforeAdmin = null;
+		}
 		try {
 			await removeSiteAdmin(jwt, siteId);
 		} catch (e) {
 			console.error('site-admins remove failed:', e);
 			return fail(502, { siteId, error: 'ההסרה בשרת המשותף נכשלה — נסו שוב' });
 		}
-		return { siteId, removed: true };
+		return {
+			siteId,
+			removed: true,
+			historyEntry: {
+				kind: 'site',
+				siteId,
+				label: getSite(siteId)?.name || beforeAdmin?.siteMeta?.name || siteId,
+				before: beforeAdmin,
+				after: null
+			}
+		};
 	},
 
 	// שמירת סדר הצגת האתרים (חיצי הסידור). הסדר יושב בשרת ולא בדפדפן —
@@ -286,12 +317,70 @@ export const actions: Actions = {
 		}
 		if (!Array.isArray(ids)) return fail(400, { error: 'סדר לא תקין' });
 		const order = ids.filter((id): id is string => typeof id === 'string' && (!!getSite(id) || isValidCustomSiteId(id)));
+		let beforeOrder: string[] = [];
+		try {
+			beforeOrder = (await getSiteAdmins(jwt)).order;
+		} catch {
+			beforeOrder = [];
+		}
 		try {
 			await setSiteAdminsOrder(jwt, order);
 		} catch (e) {
 			console.error('site-admins order save failed:', e);
 			return fail(502, { error: 'שמירת הסדר נכשלה — נסו שוב' });
 		}
-		return { orderSaved: true };
+		return {
+			orderSaved: true,
+			historyEntry: {
+				kind: 'order',
+				label: 'סדר השורות',
+				before: beforeOrder,
+				after: order
+			}
+		};
+	},
+
+	// שחזור מצב קודם / הבא (אחורה / קדימה) — תמונה, מלל, תפקיד או סדר
+	restore: async ({ request, locals }) => {
+		const { user: me, jwt } = await requireSuperAdmin(locals);
+		const form = await request.formData();
+		let payload: any;
+		try {
+			payload = JSON.parse(String(form.get('payload') ?? '{}'));
+		} catch {
+			return fail(400, { error: 'נתוני שחזור לא תקינים' });
+		}
+		if (payload?.kind === 'order') {
+			const order = Array.isArray(payload.snapshot)
+				? payload.snapshot.filter((id: unknown): id is string => typeof id === 'string' && (!!getSite(id) || isValidCustomSiteId(id)))
+				: [];
+			try {
+				await setSiteAdminsOrder(jwt, order);
+			} catch (e) {
+				console.error('site-admins restore order failed:', e);
+				return fail(502, { error: 'שחזור הסדר נכשל — נסו שוב' });
+			}
+			return { restored: true, kind: 'order', order };
+		}
+		const siteId = String(payload?.siteId ?? '');
+		if (!getSite(siteId) && !isValidCustomSiteId(siteId)) {
+			return fail(400, { error: 'אתר לא מוכר' });
+		}
+		const snapshot = payload?.snapshot ?? null;
+		try {
+			if (!snapshot) {
+				await removeSiteAdmin(jwt, siteId);
+			} else {
+				await setSiteAdmin(jwt, siteId, {
+					...snapshot,
+					updatedAt: new Date().toISOString(),
+					updatedBy: me.email ?? ''
+				});
+			}
+		} catch (e) {
+			console.error('site-admins restore failed:', e);
+			return fail(502, { error: 'השחזור בשרת המשותף נכשל — נסו שוב' });
+		}
+		return { restored: true, kind: 'site', siteId };
 	}
 };
