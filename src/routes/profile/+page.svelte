@@ -9,6 +9,7 @@
 	import AchievementsView from '$lib/components/achievements/AchievementsView.svelte';
 	import SuccessesView from '$lib/components/successes/SuccessesView.svelte';
 	import ConferenceView from '$lib/components/admin/conference/ConferenceView.svelte';
+	import { pwa } from '$lib/pwa.svelte';
 
 	let { data } = $props();
 
@@ -69,6 +70,20 @@
 					<p class="text-xs text-gray-400 truncate">{data.user.email}</p>
 				{/if}
 			</div>
+			{#if data.user.canManage}
+				<button
+					type="button"
+					onclick={() => void pwa.toggleAdminNotifications()}
+					title={pwa.notifPermission === 'denied' ? 'יש לאשר התראות בהגדרות הדפדפן' : 'קבלת התראות לנייד ולאפליקציה'}
+					class="flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition cursor-pointer {pwa.notifPermission === 'granted' && pwa.notifEnabled ? 'border-emerald-500/30 bg-emerald-950/30 text-emerald-300 hover:bg-emerald-900/40' : pwa.notifPermission === 'denied' ? 'border-rose-500/30 bg-rose-950/20 text-rose-300' : 'border-white/15 bg-white/5 text-gray-200 hover:bg-white/10'}"
+				>
+					<span aria-hidden="true">🔔</span>
+					<span class="hidden sm:inline">התראות לנייד</span>
+					<span class="rounded px-1.5 py-0.5 text-[10px] font-black {pwa.notifPermission === 'granted' && pwa.notifEnabled ? 'bg-emerald-500/20 text-emerald-300' : pwa.notifPermission === 'denied' ? 'bg-rose-500/20 text-rose-300' : 'bg-white/10 text-gray-300'}">
+						{pwa.notifPermission === 'granted' && pwa.notifEnabled ? 'פעיל' : pwa.notifPermission === 'denied' ? 'חסום' : 'הפעל'}
+					</span>
+				</button>
+			{/if}
 			<button
 				type="button"
 				onclick={handleLogout}

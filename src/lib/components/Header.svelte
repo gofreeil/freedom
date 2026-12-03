@@ -212,20 +212,14 @@
                         </span>
                     {/if}
                 </a>
-                <button
-                    type="button"
+                <a
                     role="menuitem"
-                    onclick={() => void pwa.toggleAdminNotifications()}
-                    class="flex w-full items-center justify-between gap-2 px-4 py-2 text-right text-xs font-bold text-gray-200 hover:bg-white/10 transition-colors"
+                    href="/profile?tab=coordinators"
+                    onclick={() => (showProfileMenu = false)}
+                    class="flex items-center gap-2.5 px-4 py-2.5 text-sm font-bold text-white hover:bg-white/10 transition-colors"
                 >
-                    <span class="flex items-center gap-2">
-                        <span aria-hidden="true">🔔</span>
-                        <span>התראות באפליקציה</span>
-                    </span>
-                    <span class="rounded px-1.5 py-0.5 text-[10px] font-black {pwa.notifPermission === 'granted' && pwa.notifEnabled ? 'bg-emerald-500/20 text-emerald-300' : pwa.notifPermission === 'denied' ? 'bg-rose-500/20 text-rose-300' : 'bg-white/10 text-gray-300'}">
-                        {pwa.notifPermission === 'granted' && pwa.notifEnabled ? 'פעיל' : pwa.notifPermission === 'denied' ? 'חסום' : 'הפעל'}
-                    </span>
-                </button>
+                    <span aria-hidden="true">👥</span> ניהול רכזים
+                </a>
                 <a
                     role="menuitem"
                     href="/protocols"
