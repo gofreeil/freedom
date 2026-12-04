@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { t, locale } from 'svelte-i18n';
 	import { get } from 'svelte/store';
+	import type { PageData } from './$types';
 	import Seo from '$lib/components/Seo.svelte';
 	import JsonLd from '$lib/components/JsonLd.svelte';
 	import {
@@ -286,8 +287,38 @@
 		return () => mq.removeEventListener('change', update);
 	});
 
-	// הסרטון נטען רק בלחיצה - מאיץ משמעותית את טעינת הדף
+	let { data }: { data: PageData } = $props();
+
+	const DEFAULT_VIDEO_EMBED = 'https://tv.gofreeil.com/videoEmbed/115?autoplay=1';
+	const DEFAULT_VIDEO_POSTER = 'https://tv.gofreeil.com/videos/video_261203202825_v0908/video_261203202825_v0908.jpg';
+
+	// הסרטון נטען רק בלחיצה - מאיץ משמעותית את טעינת הדף.
+	// כשיש "שידור חי" פעיל בחירות TV, מחליף אוטומטית את הסרטון הקבוע.
+	let liveStream = $state(data.liveStream);
 	let videoPlaying = $state(false);
+	let activeEmbedUrl = $derived(liveStream ? liveStream.embedUrl : DEFAULT_VIDEO_EMBED);
+	let activePosterUrl = $derived(liveStream ? liveStream.posterUrl : DEFAULT_VIDEO_POSTER);
+	let activeVideoTitle = $derived(liveStream ? liveStream.title : tFn('page.video.title'));
+
+	onMount(() => {
+		const refreshLive = async () => {
+			if (document.visibilityState !== 'visible') return;
+			try {
+				const res = await fetch('/api/tv-live');
+				if (!res.ok) return;
+				const body = await res.json();
+				const next = body?.live ?? null;
+				if ((next?.embedUrl ?? null) !== (liveStream?.embedUrl ?? null)) {
+					liveStream = next;
+					videoPlaying = false;
+				}
+			} catch {
+				// שגיאת רשת רגעית - משאירים מצב קיים
+			}
+		};
+		const id = setInterval(refreshLive, 60_000);
+		return () => clearInterval(id);
+	});
 
 	// בנייד: לחיצה ראשונה חושפת את ה-overlay (כותרת+תיאור על התמונה, כמו hover בדסקטופ);
 	// לחיצה שניה - ניווט לאתר.
@@ -729,11 +760,19 @@
 			class="relative w-full overflow-hidden rounded-xl shadow-2xl"
 			style="padding-top:56.25%"
 		>
+			{#if liveStream}
+				<div
+					class="pointer-events-none absolute top-3 start-3 z-10 inline-flex items-center gap-1.5 rounded-full bg-red-600/95 px-2.5 py-1 text-xs font-bold text-white shadow-lg"
+				>
+					<span class="h-2 w-2 animate-pulse rounded-full bg-white"></span>
+					<span>{liveStream.title}</span>
+				</div>
+			{/if}
 			{#if videoPlaying}
 				<iframe
 					class="absolute inset-0 h-full w-full"
-					src="https://tv.gofreeil.com/videoEmbed/115?autoplay=1"
-					title={tFn("page.video.title")}
+					src={activeEmbedUrl}
+					title={activeVideoTitle}
 					frameborder="0"
 					allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
 					referrerpolicy="strict-origin-when-cross-origin"
@@ -747,8 +786,8 @@
 					aria-label={tFn("page.video.play_aria")}
 				>
 					<img
-						src="https://tv.gofreeil.com/videos/video_261203202825_v0908/video_261203202825_v0908.jpg"
-						alt={tFn("page.video.title")}
+						src={activePosterUrl}
+						alt={activeVideoTitle}
 						width="640"
 						height="360"
 						class="h-full w-full object-cover"
