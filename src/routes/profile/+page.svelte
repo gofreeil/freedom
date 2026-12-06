@@ -104,6 +104,15 @@
 					<span aria-hidden="true">🛡️</span>
 					<span>ניהול ומשימות</span>
 				</button>
+				{#if data.hasContracts}
+					<a
+						href="/contracts"
+						class="flex items-center gap-2 rounded-xl border border-transparent px-3 sm:px-4 py-2 text-xs sm:text-sm font-bold text-gray-300 transition-all hover:bg-white/5 hover:text-white"
+					>
+						<span aria-hidden="true">📜</span>
+						<span>הסכמים</span>
+					</a>
+				{/if}
 			{/if}
 
 			<button

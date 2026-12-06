@@ -3,6 +3,7 @@ import { isSuperAdmin } from '$lib/server/superAdmin';
 import { isNetworkAdmin, getSiteAdmins, type SiteAdminsMap, buildManagedSiteRows } from '$lib/server/siteAdmins';
 import { canVoteBudget } from '$lib/server/budgetAccess';
 import { CLUB_BUSINESS_TRACK, CLUB_INTRO, CLUB_MOTTO, CLUB_PRICE, CLUB_SECTIONS, CLUB_TOTAL_SAVING } from '$lib/server/clubBenefits';
+import { hasContracts } from '$lib/server/contracts';
 import type { PageServerLoad } from './$types';
 
 function siteRows(admins: SiteAdminsMap) {
@@ -60,6 +61,8 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 		canVote:
 			isSuper ||
 			((!isRealSuper || (viewRole !== 'user' && viewRole !== 'guest')) && (await canVoteBudget(email))),
+		// 📜 הסכמי אתרי הרשת (/contracts) — לצדדים להסכם בלבד
+		hasContracts: canManage && (await hasContracts(email)),
 		tvGuest: !canManage,
 		panel
 	};
