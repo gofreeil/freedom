@@ -5,6 +5,7 @@
 	import { t, locale } from "svelte-i18n";
 	import { get } from "svelte/store";
 	import Header from "$lib/components/Header.svelte";
+	import ViewAsUser from '$lib/components/ViewAsUser.svelte';
 	import Footer from "$lib/components/Footer.svelte";
 	import WelcomeScreen from "$lib/components/WelcomeScreen.svelte";
 	import PwaInstallModal from "$lib/components/PwaInstallModal.svelte";
@@ -55,6 +56,8 @@
 <!-- מסך פתיחה אחרי הרשמה / התחברות — גלובלי, מופעל ע"י ?welcome ב-URL -->
 <WelcomeScreen userName={data.user?.name ?? ''} />
 <PwaInstallModal />
+<!-- אדמין רשת: מתג "כניסה כמשתמש רגיל" (לסופר אדמין יש החלפת תצוגה מלאה בתפריט הפרופיל) -->
+<ViewAsUser admin={!!data.user?.canManage && !data.realSuperAdmin} />
 
 <span class="golden-frame golden-frame-left" aria-hidden="true"></span>
 <span class="golden-frame golden-frame-right" aria-hidden="true"></span>

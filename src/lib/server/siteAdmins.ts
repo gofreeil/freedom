@@ -9,6 +9,7 @@
 // ============================================================
 
 import { STRAPI_URL } from './strapiAuth';
+import { viewingAsUser } from './viewAs';
 import { SITES, type FreedomSite, type SiteCategory } from '$lib/sitesData';
 import { displayAvatarUrl } from './avatarProxy';
 
@@ -349,6 +350,8 @@ export async function isNetworkAdmin(
 	email: string | null | undefined,
 	phone?: string | null | undefined
 ): Promise<boolean> {
+	// אדמין רשת במצב "תצוגת משתמש רגיל" (viewAs.ts) נחשב משתמש רגיל
+	if (viewingAsUser()) return false;
 	const e = email?.trim().toLowerCase();
 	if (e === 'admin@gofreeil.com' || e === 'network.admin@gofreeil.com') return true;
 	const userDigits = normalizePhone(
