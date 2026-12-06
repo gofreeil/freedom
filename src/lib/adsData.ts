@@ -85,15 +85,6 @@ export const ads: Ad[] = [
         color: "from-green-800 to-emerald-900"
     },
     {
-        id: 4,
-        titleKey: "ads.investors_club.title",
-        descriptionKey: "ads.investors_club.description",
-        ctaKey: "ads.investors_club.cta",
-        href: "https://www.melecshop.com/page/free",
-        image: "/images/partners/investments.webp",
-        color: "from-amber-600 to-orange-600"
-    },
-    {
         id: 6,
         titleKey: "ads.professionals.title",
         descriptionKey: "ads.professionals.description",

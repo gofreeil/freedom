@@ -205,11 +205,6 @@ register('he', () => Promise.resolve({
             description: "הוזל את ההוצאות שלך",
             cta: "הצטרף לקבוצת הרכישה שלנו והוזל מיד את ההוצאות!",
         },
-        investors_club: {
-            title: "מועדון המשקיעים החברתי",
-            description: "התחבר עם קבוצת המשקיעים שלנו",
-            cta: "התחבר עם קבוצת המשקיעים שלנו",
-        },
         professionals: {
             title: "בעלי מקצוע כשירים",
             description: "חתמו על תנאי הקהילה ונותנים לנו הנחות והטבות יחודיות",
@@ -422,11 +417,6 @@ register('en', () => Promise.resolve({
             title: "Purchasing Group",
             description: "Cut your expenses",
             cta: "Join our purchasing group and cut your expenses immediately!",
-        },
-        investors_club: {
-            title: "Social Investors Club",
-            description: "Connect with our investors group",
-            cta: "Connect with our investors group",
         },
         professionals: {
             title: "Qualified Professionals",
