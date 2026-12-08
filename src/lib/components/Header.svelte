@@ -1,4 +1,5 @@
 <script lang="ts">
+    import ProfileQuickMenu from '$lib/components/ProfileQuickMenu.svelte';
     import { headerHeight } from '$lib/actions/headerHeight';
     import { t, locale } from 'svelte-i18n';
 	import { get } from 'svelte/store';
@@ -537,6 +538,34 @@
         </div>
     </div>
 </header>
+
+<ProfileQuickMenu
+    items={user
+        ? [
+              { href: '/profile', icon: '👤', label: 'אזור אישי' },
+              { href: '/profile?tab=conference', icon: '🎙️', label: 'ועידה' },
+              { href: '/budget', icon: '💰', label: 'תקציב' },
+              { href: '/successes', icon: '🏆', label: 'ההצלחות שלנו' },
+              ...(user.canManage
+                  ? [
+                        { href: '/admin', icon: '🛡️', label: 'ניהול ומשימות' },
+                        { href: '/profile?tab=coordinators', icon: '👥', label: 'מינוי רכזים' },
+                        { href: '/protocols', icon: '📜', label: 'פרוטוקולים' },
+                        { href: '/admin/tv', icon: '📺', label: 'חירות TV' }
+                    ]
+                  : [])
+          ]
+        : []}
+    views={realSuperAdmin || user?.isSuperAdmin
+        ? [
+              { icon: '👑', label: 'התחבר כסופר אדמין', on: currentViewRole === 'super_admin', pick: () => switchRole('super_admin') },
+              { icon: '🛡️', label: 'התחבר כאדמין', on: currentViewRole === 'admin', pick: () => switchRole('admin') },
+              { icon: '👤', label: 'התחבר כמשתמש מחובר', on: currentViewRole === 'user', pick: () => switchRole('user') },
+              { icon: '🕊️', label: 'הכנס כאורח', on: currentViewRole === 'guest', pick: () => switchRole('guest') }
+          ]
+        : []}
+    userToggle={realSuperAdmin ? undefined : { admin: !!user?.canManage }}
+/>
 
 <style>
     @keyframes pulse-slow {
