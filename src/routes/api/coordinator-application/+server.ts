@@ -23,8 +23,9 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
 	}
 
 	try {
-		await submitCoordinatorApplication(body, clientKey);
-		return json({ ok: true });
+		const { dropped } = await submitCoordinatorApplication(body, clientKey);
+		// dropped: שדות אופציונליים שלא היו תקינים והושמטו (במקום לדחות את כל המועמדות)
+		return json({ ok: true, dropped });
 	} catch (e) {
 		if (e instanceof ContactError) return json({ error: e.message }, { status: e.status });
 		console.error('[coordinator-application] failed:', e);

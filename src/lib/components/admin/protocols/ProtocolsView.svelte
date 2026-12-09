@@ -1,6 +1,8 @@
 <script lang="ts">
 	// ProtocolsView.svelte — רכיב תצוגת פרוטוקולים והחלטות לאדמינים
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
+	import { normalizeLink, showFeedback } from '$lib/forms';
+	import FormAlert from '$lib/components/FormAlert.svelte';
 
 	interface Protocol {
 		id: string;
@@ -25,6 +27,9 @@
 	let expandedId = $state<string | null>(null);
 	let showNewModal = $state(false);
 	let copied = $state(false);
+	let formMissing = $state<string[]>([]);
+	let listNote = $state('');
+	const SAVE_FAILED = 'השמירה בדפדפן נכשלה (אין מקום פנוי באחסון) — השינוי יופיע עד שתרעננו את הדף בלבד.';
 
 	// שדות טופס פרוטוקול חדש
 	let newTitle = $state('');
@@ -64,8 +69,15 @@
 	function promptEditVideo(p: Protocol) {
 		const next = prompt('הזינו קישור לוידאו (YouTube, Vimeo או קישור ישיר):', p.videoUrl || '');
 		if (next === null) return;
-		p.videoUrl = next.trim() || undefined;
-		saveToStorage([...protocols]);
+		listNote = '';
+		// כתובת בלי https:// מקבלת אותו; טקסט שאינו קישור לא נשמר והקישור הקודם נשאר — ואומרים את זה
+		const fixed = normalizeLink(next, 500);
+		if (next.trim() && !fixed) {
+			listNote = 'קישור הוידאו לא נשמר — מה שהוזן לא נראה כמו כתובת אינטרנט. הקישור הקודם נשאר.';
+			return;
+		}
+		p.videoUrl = fixed || undefined;
+		if (!saveToStorage([...protocols])) listNote = SAVE_FAILED;
 	}
 
 	onMount(() => {
@@ -83,11 +95,14 @@
 		} catch {}
 	});
 
-	function saveToStorage(list: Protocol[]) {
+	function saveToStorage(list: Protocol[]): boolean {
 		protocols = list;
 		try {
 			localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
-		} catch {}
+			return true;
+		} catch {
+			return false; // מכסת האחסון מלאה / גלישה פרטית — המשתמש צריך לדעת (listNote), לא לגלות ברענון
+		}
 	}
 
 	function handleDeleteProtocol(id: string, title: string) {
@@ -97,9 +112,19 @@
 		if (expandedId === id) expandedId = null;
 	}
 
-	function handleAddProtocol(e: SubmitEvent) {
+	async function handleAddProtocol(e: SubmitEvent) {
 		e.preventDefault();
-		if (!newTitle.trim()) return;
+		// בלי בועת `required` של הדפדפן (בדפדפני-פנים היא לא מוצגת): רשימת "חסר" ליד הכפתור
+		const missing: string[] = [];
+		if (!newTitle.trim()) missing.push('כותרת הפרוטוקול');
+		if (!newDecisions.trim()) missing.push('החלטות שהתקבלו');
+		formMissing = missing;
+		if (missing.length) {
+			await tick();
+			showFeedback('protocol-feedback', document.getElementById(newTitle.trim() ? 'p-decisions' : 'p-title') as HTMLInputElement | null);
+			return;
+		}
+		listNote = '';
 
 		const decisionsList = newDecisions
 			.split('\n')
@@ -111,6 +136,9 @@
 			.map((p) => p.trim())
 			.filter(Boolean);
 
+		// קישור אופציונלי לא חוסם: דומיין חשוף מקבל https://, טקסט מודבק → ה-URL שבתוכו
+		const videoUrl = normalizeLink(newVideoUrl, 500);
+
 		const item: Protocol = {
 			id: `p-${Date.now()}`,
 			title: newTitle.trim(),
@@ -120,11 +148,14 @@
 			summary: newSummary.trim() || newTitle.trim(),
 			decisions: decisionsList.length > 0 ? decisionsList : ['ההחלטות מתועדות בפרוטוקול המלא.'],
 			fullText: newFullText.trim() || undefined,
-			videoUrl: newVideoUrl.trim() || undefined,
+			videoUrl: videoUrl || undefined,
 			status: 'approved'
 		};
 
-		saveToStorage([item, ...protocols]);
+		const notes: string[] = [];
+		if (newVideoUrl.trim() && !videoUrl) notes.push('הפרוטוקול נשמר בלי קישור הוידאו — מה שהוזן לא נראה כמו כתובת אינטרנט.');
+		if (!saveToStorage([item, ...protocols])) notes.push(SAVE_FAILED);
+		listNote = notes.join(' ');
 		expandedId = item.id;
 		showNewModal = false;
 
@@ -240,6 +271,7 @@
 	</div>
 
 	<!-- רשימת פרוטוקולים -->
+	<FormAlert id="protocols-note" tone="warn" message={listNote} class="mb-3" />
 	<div class="space-y-2.5">
 		{#if filtered.length === 0}
 			<div class="rounded-2xl border border-white/10 bg-[#141c2f] p-8 text-center">
@@ -488,14 +520,13 @@
 				</button>
 			</div>
 
-			<form onsubmit={handleAddProtocol} class="space-y-3.5 text-sm">
+			<form onsubmit={handleAddProtocol} novalidate class="space-y-3.5 text-sm">
 				<div>
 					<label for="p-title" class="block font-bold text-gray-200 mb-1.5 text-sm">כותרת הפרוטוקול *</label>
 					<input
 						id="p-title"
 						type="text"
 						bind:value={newTitle}
-						required
 						placeholder="למשל: ישיבת הנהלה מס׳ 15 — ..."
 						class="w-full rounded-lg border border-white/15 bg-white/5 px-3.5 py-2 text-sm sm:text-base text-white placeholder-gray-500 focus:border-amber-400/60 focus:outline-none"
 					/>
@@ -566,12 +597,12 @@
 						id="p-decisions"
 						rows="3"
 						bind:value={newDecisions}
-						required
 						placeholder="החלטה 1&#10;החלטה 2..."
 						class="w-full rounded-lg border border-white/15 bg-white/5 px-3.5 py-2 text-sm sm:text-base text-white placeholder-gray-500 focus:border-amber-400/60 focus:outline-none"
 					></textarea>
 				</div>
 
+				<FormAlert id="protocol-feedback" missing={formMissing} />
 				<div class="flex items-center justify-end gap-2.5 pt-3 border-t border-white/10">
 					<button
 						type="button"

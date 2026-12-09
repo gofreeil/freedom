@@ -15,6 +15,7 @@ import {
 	syncSiteMetaMirror
 } from '$lib/server/siteAdmins';
 import { gravatarUrl } from '$lib/server/gravatar';
+import { normalizeLink } from '$lib/forms';
 import type { PageServerLoad, Actions } from './$types';
 
 // /admin — "ניהול הרשת": פתוח לסופר-אדמין ולאדמיני אתרי הרשת בלבד. לוח המשימות
@@ -22,6 +23,15 @@ import type { PageServerLoad, Actions } from './$types';
 // סופר-אדמין מקבל אותה ניתנת לעריכה עם הפעולות שלמטה; אדמיני האתרים — לקריאה בלבד.
 
 const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_FIND_RE = /[^\s@<>()",;]+@[^\s@<>()",;]+\.[^\s@<>()",;]+/;
+const PHONE_RE = /^[+\d][\d\s-]{5,20}$/;
+
+/** טלפון מודבק מתוך טקסט ("טלפון: (050) 123-4567") → צורה שהמערכת מקבלת, או '' אם אין מספר */
+function cleanPhone(raw: string): string {
+	const found = raw.match(/\+?\d[\d\s\-().]{4,}\d/)?.[0] ?? '';
+	const v = found.replace(/[().]/g, '').replace(/\s+/g, ' ').trim();
+	return PHONE_RE.test(v) ? v : '';
+}
 
 /** מוודא שהמשתמש מחובר וסופר-אדמין; אחרת מפנה/חוסם. מחזיר גם את ה-JWT מול Strapi. */
 async function requireSuperAdmin(locals: App.Locals) {
@@ -190,44 +200,106 @@ export const actions: Actions = {
 		if (!isKnownSite && !isValidCustomSiteId(siteId)) {
 			return fail(400, { siteId, error: 'אתר לא מוכר' });
 		}
-		if (!adminName && !siteImage) return fail(400, { siteId, error: 'צריך למלא שם אדמין' });
-		// אימייל כבר לא מוצג בטופס — ערך קיים עובר כשדה חבוי; אם יש, מוודאים תקינות
-		if (adminEmail && !emailRe.test(adminEmail)) return fail(400, { siteId, error: 'כתובת אימייל לא תקינה' });
+		// רק שם חסר עוצר שמירה. שאר השדות אופציונליים ולא חוסמים: מתאימים מה שאפשר
+		// (אימייל/טלפון/מזהה/כתובת מתוך טקסט מודבק), ומה שאי אפשר לא נשמר — הערך הקודם
+		// נשאר, וההודעה בשורה אומרת מה (notice). בלי זה שדה אחד פסול מפיל את כל השמירה.
+		const notes: string[] = [];
 		// תמונה: קישור http/https או העלאה מהמחשב (data URL שנוצר בקרופר)
-		const isHttpUrl = /^https?:\/\//i.test(avatarUrl);
-		const isDataImage = /^data:image\/(png|jpe?g|webp);base64,/i.test(avatarUrl);
-		if (avatarUrl && !isHttpUrl && !isDataImage)
-			return fail(400, { siteId, error: 'תמונה לא תקינה' });
-		if (avatarUrl.length > 700_000)
-			return fail(400, { siteId, error: 'התמונה גדולה מדי' });
-		if (phone && !/^[+\d][\d\s-]{5,20}$/.test(phone))
-			return fail(400, { siteId, error: 'מספר טלפון לא תקין' });
-		if (communityId.length > 100)
-			return fail(400, { siteId, error: 'מזהה קהילה ארוך מדי' });
+		let avatarIn = avatarUrl;
+		if (
+			avatarIn &&
+			!/^https?:\/\//i.test(avatarIn) &&
+			!/^data:image\/(png|jpe?g|webp);base64,/i.test(avatarIn)
+		) {
+			avatarIn = '';
+			notes.push('התמונה לא נשמרה (סוג קובץ לא נתמך — צריך JPG, PNG או WebP)');
+		} else if (avatarIn.length > 700_000) {
+			avatarIn = '';
+			notes.push('התמונה לא נשמרה (גדולה מדי)');
+		}
+		let siteImageIn = siteImage;
+		if (siteImageIn.length > 700_000) {
+			siteImageIn = '';
+			notes.push('תמונת האתר לא נשמרה (גדולה מדי)');
+		}
+		if (!adminName && !siteImageIn) {
+			return fail(400, { siteId, error: ['צריך למלא שם אדמין', ...notes].join(' · ') });
+		}
 
 		// הדף לא מחזיק יותר את התמונה המוטמעת, ולכן שדה ריק פירושו "התמונה לא
 		// שונתה" — לוקחים את הקיימת מהשרת במקום למחוק אותה בכל שמירת שדה.
-		let keptAvatar = '';
+		let existing: SiteAdminsMap[string] | null = null;
 		let existingSiteMeta: SiteAdminsMap[string]['siteMeta'];
 		let beforeAdmin: SiteAdminsMap[string] | null = null;
 		try {
-			const existing = (await getSiteAdmins(jwt)).admins[siteId] ?? null;
+			existing = (await getSiteAdmins(jwt)).admins[siteId] ?? null;
 			beforeAdmin = existing ? structuredClone(existing) : null;
 			existingSiteMeta = existing?.siteMeta;
-			if (!avatarUrl) {
-				keptAvatar = existing?.avatarUrl ?? '';
-			}
 		} catch {
-			keptAvatar = '';
+			existing = null;
 		}
-		if (!avatarUrl && !keptAvatar && DEFAULT_SITE_AVATARS[siteId]) {
+		let keptAvatar = avatarIn ? '' : (existing?.avatarUrl ?? '');
+		if (!avatarIn && !keptAvatar && DEFAULT_SITE_AVATARS[siteId]) {
 			keptAvatar = DEFAULT_SITE_AVATARS[siteId];
 		}
+
+		// אימייל (מוסתר מחוץ למצב עריכה): "שם <a@b.com>" → a@b.com; אחרת לא נשמר
+		let adminEmailOut = adminEmail;
+		if (adminEmailOut && !emailRe.test(adminEmailOut)) {
+			const found = adminEmailOut.match(EMAIL_FIND_RE)?.[0]?.replace(/[.,;:]+$/, '') ?? '';
+			if (emailRe.test(found)) adminEmailOut = found;
+			else {
+				adminEmailOut = existing?.adminEmail ?? '';
+				notes.push('האימייל לא נשמר (כתובת לא תקינה)');
+			}
+		}
+		let phoneOut = phone;
+		if (phoneOut && !PHONE_RE.test(phoneOut)) {
+			const fixed = cleanPhone(phoneOut);
+			if (fixed) phoneOut = fixed;
+			else {
+				phoneOut = existing?.phone ?? '';
+				notes.push('הטלפון לא נשמר (מספר לא תקין)');
+			}
+		}
+		// מזהה בקהילה: מודבק לפעמים כקישור מלא ל-/users/<id>
+		let communityOut = communityId;
+		const idFromLink = communityOut.match(/\/users\/([^/?#\s]+)/)?.[1];
+		if (idFromLink) {
+			try {
+				communityOut = decodeURIComponent(idFromLink);
+			} catch {
+				communityOut = idFromLink;
+			}
+		}
+		if (communityOut.length > 100) {
+			communityOut = existing?.communityId ?? '';
+			notes.push('מזהה הקהילה לא נשמר (ארוך מדי)');
+		}
+		// כתובת האתר: דומיין חשוף מקבל https://, טקסט מודבק → ה-URL שבתוכו
+		let siteUrlOut = siteUrlInput;
+		if (siteUrlOut && siteUrlOut !== getSite(siteId)?.url && !siteUrlOut.startsWith('/')) {
+			const link = normalizeLink(siteUrlOut, 500);
+			if (link) siteUrlOut = link;
+			else {
+				siteUrlOut = '';
+				notes.push('כתובת האתר לא נשמרה (לא נראית כמו קישור)');
+			}
+		}
+		// מה שהשרת שינה — השורה מציגה את הערך שנשמר, לא את מה שהוקלד
+		const adapted: Record<string, string> = {};
+		if (adminEmailOut !== adminEmail) adapted.adminEmail = adminEmailOut;
+		if (phoneOut !== phone) adapted.phone = phoneOut;
+		if (communityOut !== communityId) adapted.communityId = communityOut;
+		if (siteUrlOut !== siteUrlInput) {
+			adapted.siteUrl = siteUrlOut || (existingSiteMeta?.url ?? getSite(siteId)?.url ?? '');
+		}
+		if (siteImageIn !== siteImage) adapted.siteImage = '';
 
 		const knownSite = getSite(siteId);
 		const shouldSaveMeta =
 			!!existingSiteMeta ||
-			!!siteImage ||
+			!!siteImageIn ||
 			!knownSite ||
 			(!!siteNameInput && siteNameInput !== knownSite.name) ||
 			(!!siteUrlInput && siteUrlInput !== knownSite.url);
@@ -236,18 +308,18 @@ export const actions: Actions = {
 			? {
 					...(existingSiteMeta ?? { name: knownSite?.name ?? siteId }),
 					...(siteNameInput ? { name: siteNameInput } : {}),
-					...(siteUrlInput ? { url: siteUrlInput } : {}),
-					...(siteImage ? { image: siteImage } : {})
+					...(siteUrlOut ? { url: siteUrlOut } : {}),
+					...(siteImageIn ? { image: siteImageIn } : {})
 				}
 			: undefined;
 
 		const nextAdmin = {
-			adminEmail,
+			adminEmail: adminEmailOut,
 			adminName,
 			role: role || undefined,
-			phone: phone || undefined,
-			communityId: communityId || undefined,
-			avatarUrl: avatarUrl || keptAvatar || undefined,
+			phone: phoneOut || undefined,
+			communityId: communityOut || undefined,
+			avatarUrl: avatarIn || keptAvatar || undefined,
 			siteMeta: updatedMeta,
 			updatedAt: new Date().toISOString(),
 			updatedBy: me.email ?? ''
@@ -256,12 +328,15 @@ export const actions: Actions = {
 		try {
 			await setSiteAdmin(jwt, siteId, nextAdmin);
 		} catch (e) {
-			console.error('site-admins save failed:', e);
+			console.error('[admin] site-admins save failed', siteId, e);
 			return fail(502, { siteId, error: 'השמירה בשרת המשותף נכשלה — נסו שוב' });
 		}
 		return {
 			siteId,
 			saved: true,
+			// שדה אופציונלי שלא נשמר / הותאם — השורה אומרת מה, ומציגה את הערך שנשמר
+			notice: notes.length ? notes.join(' · ') : undefined,
+			adapted,
 			historyEntry: {
 				kind: 'site',
 				siteId,

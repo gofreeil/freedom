@@ -16,13 +16,12 @@ import { getSite } from '$lib/sitesData';
 import { APPLY_AVAILABILITY } from '$lib/aboutContent';
 import { getPublicSiteAdmins } from '$lib/server/siteAdmins';
 import { superAdminEmails } from '$lib/server/superAdmin';
-import { STRAPI_URL } from '$lib/server/strapiAuth';
 import {
 	ContactError,
 	INBOX_LINK,
 	backendWillSms,
 	findUserByEmail,
-	headers,
+	postItem,
 	sendSms
 } from '$lib/server/coordinatorMessage';
 
@@ -68,15 +67,23 @@ function reserve(clientKey: string): boolean {
 	return true;
 }
 
-/** טלפון ישראלי (נייד או קווי) → 0XXXXXXXXX; מחרוזת ריקה אם לא תקין */
+/**
+ * טלפון → 0XXXXXXXXX (ישראלי, נייד או קווי), או +XXXXXXXXXXX (בינלאומי — מתנדב בחו"ל);
+ * מחרוזת ריקה אם אי אפשר. סלחני: מחלץ את המספר מתוך טקסט מודבק ("050-123 4567 וואטסאפ"),
+ * ומקבל קידומת +972 / 972 / 00972 ורווחים, מקפים וסוגריים.
+ */
 export function normalizePhone(raw: string): string {
-	let d = raw.replace(/[\s\-().]/g, '');
+	const found = raw.match(/\+?\d[\d\s\-().]{6,}\d/)?.[0] ?? raw;
+	let d = found.replace(/[\s\-().]/g, '');
 	if (d.startsWith('+972')) d = '0' + d.slice(4);
+	else if (d.startsWith('00972')) d = '0' + d.slice(5);
 	else if (d.startsWith('972')) d = '0' + d.slice(3);
-	return /^0[2-9]\d{7,8}$/.test(d) ? d : '';
+	if (/^0[2-9]\d{7,8}$/.test(d)) return d;
+	return /^\+\d{8,15}$/.test(d) ? d : '';
 }
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** כתובת אימייל בתוך טקסט (גם אם הודבק "שם <mail@example.com>") */
+const EMAIL_FIND_RE = /[^\s@<>(),;:"']+@[^\s@<>(),;:"']+\.[^\s@<>(),;:"']{2,}/;
 
 /** מנקה שדה: מחרוזת, בלי תווי בקרה, חתוך לאורך המותר */
 function clean(v: unknown, max: number): string {
@@ -86,13 +93,15 @@ function clean(v: unknown, max: number): string {
 
 /**
  * הגשת מועמדות לרכז של אתר. זורק ContactError עם הודעה ידידותית כשאי אפשר.
+ * שדה אופציונלי לא תקין לא חוסם: משמיטים אותו ומחזירים ב-`dropped` כדי שהטופס יגיד למועמד.
  */
 export async function submitCoordinatorApplication(
 	input: Partial<Record<keyof CoordinatorApplication, unknown>>,
 	clientKey: string
-): Promise<void> {
+): Promise<{ dropped: string[] }> {
+	const dropped: string[] = [];
 	// בוט: מדמים הצלחה, לא שומרים ולא שולחים SMS
-	if (clean(input.website, 200)) return;
+	if (clean(input.website, 200)) return { dropped };
 
 	if (!STRAPI_TOKEN) throw new ContactError('הגשת מועמדות אינה זמינה כרגע', 503);
 
@@ -100,8 +109,14 @@ export async function submitCoordinatorApplication(
 	if (!site) throw new ContactError('אתר לא מוכר');
 
 	const name = clean(input.name, APPLICATION_LIMITS.name);
-	const phone = normalizePhone(clean(input.phone, APPLICATION_LIMITS.phone));
-	const email = clean(input.email, APPLICATION_LIMITS.email);
+	const phone = normalizePhone(clean(input.phone, 80));
+	// אימייל לא חובה: מחלצים את הכתובת מטקסט מודבק; אם עדיין לא תקין — שולחים בלעדיו ומודיעים
+	const emailText = clean(input.email, 400);
+	let email = emailText.match(EMAIL_FIND_RE)?.[0] ?? '';
+	if (emailText && (!email || email.length > 254)) {
+		email = '';
+		dropped.push('email');
+	}
 	const city = clean(input.city, APPLICATION_LIMITS.city);
 	const advantage = clean(input.advantage, APPLICATION_LIMITS.text);
 	const experience = clean(input.experience, APPLICATION_LIMITS.text);
@@ -110,7 +125,6 @@ export async function submitCoordinatorApplication(
 
 	if (name.length < 2) throw new ContactError('נא למלא שם מלא');
 	if (!phone) throw new ContactError('נא להזין מספר טלפון תקין');
-	if (email && !EMAIL_RE.test(email)) throw new ContactError('כתובת האימייל אינה תקינה');
 	if (advantage.length < 10) throw new ContactError('ספרו לנו בכמה מילים מה היתרון שלכם לתפקיד');
 
 	if (!reserve(clientKey)) throw new ContactError('הוגשו כמה מועמדויות ברצף — נסו שוב בעוד שעה', 429);
@@ -137,47 +151,37 @@ export async function submitCoordinatorApplication(
 		'— הוגש מרשימת צוות הרכזים באתר יוצאים לחירות'
 	];
 
-	const res = await fetch(`${STRAPI_URL}/api/items`, {
-		method: 'POST',
-		headers: headers(),
-		body: JSON.stringify({
-			data: {
-				label: `🙋 מועמדות לרכז — ${site.name} — ${name}`,
-				category: 'message',
-				description: lines.join('\n'),
-				contact: phone,
-				icon: '🙋',
-				color: 'purple',
-				user_id: owner.external_id,
-				status1: 'active',
-				publishedAt: new Date().toISOString(),
-				extra_fields: {
-					type: 'coordinator_application',
-					site_id: site.id,
-					sender_name: name,
-					sender_email: email,
-					sender_phone: phone,
-					item_label: site.name,
-					read: false
-				}
-			}
-		}),
-		signal: AbortSignal.timeout(10_000)
+	const ok = await postItem('coordinator-application', {
+		label: `🙋 מועמדות לרכז — ${site.name} — ${name}`,
+		category: 'message',
+		description: lines.join('\n'),
+		contact: phone,
+		icon: '🙋',
+		color: 'purple',
+		user_id: owner.external_id,
+		status1: 'active',
+		publishedAt: new Date().toISOString(),
+		extra_fields: {
+			type: 'coordinator_application',
+			site_id: site.id,
+			sender_name: name,
+			sender_email: email,
+			sender_phone: phone,
+			item_label: site.name,
+			read: false
+		}
 	});
-	if (!res.ok) {
-		console.error('[coordinator-application] item create failed:', res.status, await res.text());
-		throw new ContactError('הגשת המועמדות נכשלה — נסו שוב', 502);
-	}
+	if (!ok) throw new ContactError('הגשת המועמדות נכשלה — נסו שוב', 502);
 
 	// SMS עם קישור ישיר לתיבה — רק אם הבאקאנד לא שולח בעצמו. best-effort: המועמדות כבר בתיבה.
-	if (backendWillSms(owner)) return;
+	if (backendWillSms(owner)) return { dropped };
 	let ownerPhone = owner.phone || '';
 	if (!ownerPhone) {
 		const { admins } = await getPublicSiteAdmins().catch(() => ({ admins: {} }));
 		ownerPhone =
 			Object.values(admins).find((a) => a.adminEmail?.trim().toLowerCase() === ownerEmail)?.phone ?? '';
 	}
-	if (!ownerPhone) return;
+	if (!ownerPhone) return { dropped };
 	try {
 		await sendSms(
 			ownerPhone,
@@ -186,4 +190,5 @@ export async function submitCoordinatorApplication(
 	} catch (e) {
 		console.warn('[coordinator-application] sms failed:', e instanceof Error ? e.message : e);
 	}
+	return { dropped };
 }

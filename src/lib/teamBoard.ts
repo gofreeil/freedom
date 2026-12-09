@@ -10,6 +10,7 @@
 // באימייל שלו, ורכז בלי אימייל — במזהה "site:<siteId>" (אפשר לשייך לו משימות
 // ולשלוח לו אותן בוואטסאפ, גם אם הוא עוד לא נכנס לפאנל).
 // ============================================================
+import { normalizeLink } from '$lib/forms';
 
 export const STATUSES = [
 	{ id: 'todo', label: 'לביצוע', icon: '📝' },
@@ -426,10 +427,13 @@ function vassignees(v: unknown): string[] {
 	return [...new Set(list)].slice(0, LIMITS.assignees);
 }
 
+/**
+ * קישור אופציונלי: דומיין חשוף מקבל https://, טקסט מודבק → ה-URL שבתוכו, קישור ארוך מדי
+ * מאבד את ה-?query. מה שאי אפשר להתאים נשמט — הדיווח/המשימה עצמם נשמרים (בעבר: "הקישור
+ * צריך להתחיל ב-http" זרק את כל הדיווח).
+ */
 function vlink(v: unknown): string {
-	const l = vtext(v, LIMITS.link, 'קישור', false);
-	if (l && !/^https?:\/\//i.test(l)) throw new BoardError('הקישור צריך להתחיל ב-http');
-	return l;
+	return typeof v === 'string' ? normalizeLink(v, LIMITS.link) : '';
 }
 
 function findTask(board: BoardData, id: unknown): BoardTask {

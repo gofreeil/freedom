@@ -17,6 +17,7 @@
 import { STRAPI_URL } from '$lib/server/strapiAuth';
 import { getPublicSiteAdmins } from '$lib/server/siteAdmins';
 import { getSite } from '$lib/sitesData';
+import { clip } from '$lib/forms';
 
 const STRAPI_TOKEN = process.env.STRAPI_TOKEN ?? '';
 const COMMUNITY_URL = 'https://community.gofreeil.com';
@@ -47,6 +48,43 @@ export interface StrapiUserRow {
 
 export function headers() {
 	return { 'Content-Type': 'application/json', Authorization: `Bearer ${STRAPI_TOKEN}` };
+}
+
+/**
+ * כתיבת item לתיבה. כשל רשת / timeout / 5xx של המאגר → ניסיון חוזר אחד אחרי 1.5 שניות
+ * (4xx = הבעיה בנתונים עצמם, ניסיון חוזר לא יעזור). כל כשל נרשם ליומן עם סיכום מה נשלח
+ * (אורכי שדות ומזהה אתר — בלי תוכן אישי) ועם תשובת המאגר, כדי שאפשר יהיה לראות מה נשבר:
+ * שדה string ארוך מ-255 הוא 500 גנרי, ובלי הסיכום אי אפשר לדעת איזה.
+ * מחזיר true אם ה-item נכתב.
+ */
+export async function postItem(tag: string, data: Record<string, unknown>): Promise<boolean> {
+	const summary = {
+		siteId: (data.extra_fields as { site_id?: string } | undefined)?.site_id,
+		labelLen: String(data.label ?? '').length,
+		descriptionLen: String(data.description ?? '').length,
+		contactLen: String(data.contact ?? '').length
+	};
+	for (let attempt = 1; attempt <= 2; attempt++) {
+		let status = 0;
+		let detail = '';
+		try {
+			const res = await fetch(`${STRAPI_URL}/api/items`, {
+				method: 'POST',
+				headers: headers(),
+				body: JSON.stringify({ data }),
+				signal: AbortSignal.timeout(10_000)
+			});
+			if (res.ok) return true;
+			status = res.status;
+			detail = (await res.text().catch(() => '')).slice(0, 300);
+		} catch (e) {
+			detail = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+		}
+		console.error(`[${tag}] item create failed`, JSON.stringify({ attempt, status, ...summary, detail }));
+		if (status >= 400 && status < 500) return false;
+		if (attempt < 2) await new Promise((r) => setTimeout(r, 1500));
+	}
+	return false;
 }
 
 /** משתמש ה-Strapi של הרכז לפי האימייל שלו */
@@ -140,39 +178,30 @@ export async function sendCoordinatorMessage(input: {
 	if (!reserve(input.from.email.toLowerCase()))
 		throw new ContactError('שלחת כמה הודעות ברצף — נסו שוב בעוד שעה', 429);
 
-	const fromName = input.from.name.trim() || input.from.email;
-	const res = await fetch(`${STRAPI_URL}/api/items`, {
-		method: 'POST',
-		headers: headers(),
-		body: JSON.stringify({
-			data: {
-				label: `✉️ פנייה מ${fromName} — ${site.name}`,
-				category: 'message',
-				description:
-					`${text}\n\n— נשלח מרשימת צוות הרכזים באתר יוצאים לחירות\n` +
-					`להשיב: ${input.from.email}`,
-				contact: input.from.email,
-				icon: '✉️',
-				color: 'purple',
-				user_id: user.external_id,
-				status1: 'active',
-				publishedAt: new Date().toISOString(),
-				extra_fields: {
-					type: 'network_contact',
-					site_id: site.id,
-					sender_name: fromName,
-					sender_email: input.from.email,
-					item_label: site.name,
-					read: false
-				}
-			}
-		}),
-		signal: AbortSignal.timeout(10_000)
+	// שם השולח נכנס לתווית (string, עד 255) — שם פרופיל ארוך לא מפיל את ההודעה, פשוט נחתך
+	const fromName = clip(input.from.name || input.from.email, 60);
+	const ok = await postItem('coordinator-message', {
+		label: `✉️ פנייה מ${fromName} — ${site.name}`,
+		category: 'message',
+		description:
+			`${text}\n\n— נשלח מרשימת צוות הרכזים באתר יוצאים לחירות\n` +
+			`להשיב: ${input.from.email}`,
+		contact: clip(input.from.email),
+		icon: '✉️',
+		color: 'purple',
+		user_id: user.external_id,
+		status1: 'active',
+		publishedAt: new Date().toISOString(),
+		extra_fields: {
+			type: 'network_contact',
+			site_id: site.id,
+			sender_name: fromName,
+			sender_email: input.from.email,
+			item_label: site.name,
+			read: false
+		}
 	});
-	if (!res.ok) {
-		console.error('[coordinator-message] item create failed:', res.status, await res.text());
-		throw new ContactError('שליחת ההודעה נכשלה — נסו שוב', 502);
-	}
+	if (!ok) throw new ContactError('שליחת ההודעה נכשלה — נסו שוב', 502);
 
 	// SMS עם קישור ישיר לתיבה — רק אם הבאקאנד לא שולח בעצמו. best-effort: ההודעה כבר בתיבה.
 	if (backendWillSms(user)) return;

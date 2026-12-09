@@ -1,5 +1,8 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
+	import FormAlert from '$lib/components/FormAlert.svelte';
+	import { failureText, showFeedback, NETWORK_MSG } from '$lib/forms';
 
 	let { data, form } = $props();
 
@@ -7,6 +10,9 @@
 	let confirm = $state('');
 	let show = $state(false);
 	let loading = $state(false);
+	// משוב ליד הכפתור. הכפתור לא נחסם על קלט לא תקין (כפתור אפור בלי הסבר = "לחצתי ולא קרה כלום")
+	let localError = $state('');
+	const message = $derived(localError || (form?.error ?? ''));
 
 	// מד חוזק פשוט: אורך + גיוון. לא חוסם דבר (המינימום היחיד הוא 6 תווים) - רק מכוון לסיסמה טובה יותר.
 	const strength = $derived.by(() => {
@@ -21,7 +27,6 @@
 	const LABELS = ['', 'חלשה', 'סבירה', 'טובה', 'חזקה'];
 	const BAR = ['bg-white/10', 'bg-red-500', 'bg-amber-500', 'bg-lime-500', 'bg-green-500'];
 	const mismatch = $derived(confirm.length > 0 && password !== confirm);
-	const canSubmit = $derived(password.length >= 6 && password === confirm && !loading);
 	const invalidLink = $derived(!data.code || !!form?.expired);
 </script>
 
@@ -55,11 +60,41 @@
 			<form
 				method="POST"
 				class="space-y-4"
-				use:enhance={() => {
+				novalidate
+				use:enhance={({ cancel, formElement }) => {
+					if (loading) return cancel();
+					localError = '';
+					// בדיקה שלנו במקום הבועה של הדפדפן (לא מוצגת בדפדפני-פנים של וואטסאפ/טלגרם)
+					const problem =
+						password.length < 6
+							? 'הסיסמה צריכה להכיל לפחות 6 תווים.'
+							: password !== confirm
+								? 'שתי הסיסמאות לא זהות. הקלידו את אותה סיסמה בשני השדות.'
+								: '';
+					if (problem) {
+						localError = problem;
+						const field = formElement.querySelector<HTMLInputElement>(
+							password.length < 6 ? 'input[name="password"]' : 'input[name="confirm"]'
+						);
+						tick().then(() => showFeedback('reset-feedback', field));
+						return cancel();
+					}
 					loading = true;
-					return async ({ update }) => {
-						await update({ reset: false });
-						loading = false;
+					return async ({ result, update }) => {
+						try {
+							// תקלת רשת / שרת שלא ענה: לא מרנדרים דף שגיאה — הסיסמה שהוקלדה נשארת
+							if (result.type === 'error') {
+								localError = NETWORK_MSG;
+								return;
+							}
+							await update({ reset: false });
+						} catch (e) {
+							localError = failureText(e, 'השמירה לא הושלמה. נסו שוב בעוד רגע.');
+						} finally {
+							loading = false;
+							await tick();
+							if (localError || form?.error) showFeedback('reset-feedback');
+						}
 					};
 				}}
 			>
@@ -116,16 +151,12 @@
 				</label>
 				{#if mismatch}<p role="alert" class="-mt-2 text-sm text-red-400">הסיסמאות עדיין לא זהות</p>{/if}
 
-				{#if form?.error}
-					<div role="alert" class="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-center text-sm text-red-400">
-						{form.error}
-					</div>
-				{/if}
+				<FormAlert id="reset-feedback" title="הסיסמה עוד לא נשמרה" {message} />
 
 				<button
 					type="submit"
-					disabled={!canSubmit}
-					class="w-full rounded-2xl bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 px-4 py-3.5 font-bold text-white transition disabled:cursor-not-allowed disabled:opacity-50"
+					disabled={loading}
+					class="w-full rounded-2xl bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 px-4 py-3.5 font-bold text-white transition disabled:cursor-wait disabled:opacity-60"
 				>
 					{loading ? 'שומר…' : 'שמירת הסיסמה והתחברות'}
 				</button>

@@ -46,18 +46,40 @@ export async function mutateBoard(
 	op: BoardOp,
 	actor: Actor
 ): Promise<{ board: BoardData; rev: number }> {
+	let serverErrors = 0;
 	for (let attempt = 0; attempt < 5; attempt++) {
 		const { board, rev } = await readBoard(jwt);
 		applyOp(board, op, actor, new Date().toISOString());
-		const res = await fetch(`${STRAPI_URL}/api/network-board`, {
-			method: 'PUT',
-			headers: headers(jwt),
-			body: JSON.stringify({ data: board, rev }),
-			signal: AbortSignal.timeout(15_000)
-		});
+		const body = JSON.stringify({ data: board, rev });
+		let res: Response;
+		try {
+			res = await fetch(`${STRAPI_URL}/api/network-board`, {
+				method: 'PUT',
+				headers: headers(jwt),
+				body,
+				signal: AbortSignal.timeout(15_000)
+			});
+		} catch (e) {
+			// timeout/רשת: לא מנסים שוב — לא ידוע אם הכתיבה הגיעה, ופעולה כמו תגובת אימוג'י הפיכה בכפל
+			console.error(
+				'[team-board] save request failed',
+				JSON.stringify({ op: op.type, rev, attempt, bodyLen: body.length, error: e instanceof Error ? `${e.name}: ${e.message}` : String(e) })
+			);
+			throw new BoardStorageError('השרת המשותף לא ענה — נסו שוב בעוד רגע', 503);
+		}
 		if (res.status === 409) continue; // מישהו שמר בדיוק עכשיו — מנסים שוב על הגרסה החדשה
 		if (!res.ok) {
-			console.error('[team-board] save failed:', res.status, await res.text().catch(() => ''));
+			// סיכום מה נשלח (סוג הפעולה וגודל הלוח, לא תוכן) + תשובת השרת — כדי שהיומן יסביר את הכשל
+			const detail = (await res.text().catch(() => '')).slice(0, 200);
+			console.error(
+				'[team-board] save failed',
+				JSON.stringify({ op: op.type, status: res.status, rev, attempt, bodyLen: body.length, detail })
+			);
+			// 5xx של המאגר: ניסיון חוזר אחד על הגרסה העדכנית (קוראים מחדש ומחילים שוב)
+			if (res.status >= 500 && serverErrors++ < 1) {
+				await new Promise((r) => setTimeout(r, 1500));
+				continue;
+			}
 			throw new BoardStorageError('השמירה בשרת המשותף נכשלה — נסו שוב');
 		}
 		const json = (await res.json()) as { rev?: number };

@@ -8,6 +8,7 @@
 	import type { FreedomSite, SiteCategory } from '$lib/sitesData';
 	import type { StrapiUserItem } from '$lib/networkRoles';
 	import AvatarCropper from './AvatarCropper.svelte';
+	import { failureText } from '$lib/forms';
 
 	export interface CreatedFullRole {
 		site: FreedomSite;
@@ -195,7 +196,8 @@
 			});
 			onclose();
 		} catch (err: any) {
-			errorMsg = err?.message || 'שגיאה בשמירה';
+			// כשל רשת / תשובה שאינה JSON לא מוצגים באנגלית ("Failed to fetch") — הודעה בעברית ומה לעשות
+			errorMsg = failureText(err, 'שגיאה בשמירה — נסו שוב');
 		} finally {
 			saving = false;
 		}

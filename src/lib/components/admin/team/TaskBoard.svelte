@@ -53,7 +53,12 @@
 	async function quickAdd(e: SubmitEvent) {
 		e.preventDefault();
 		const title = newTitle.trim();
-		if (!title) return;
+		if (!title) {
+			// בלי כפתור אפור ושקט: אומרים מה חסר ומחזירים את הסמן לשדה
+			store.flash('err', 'כתבו מה צריך לעשות, ואז לחצו "הוספה"');
+			document.getElementById('quick-task')?.focus();
+			return;
+		}
 		const taskId = newId();
 		const ok = store.run(
 			{
@@ -63,7 +68,12 @@
 				assignees: assigneeValue ? [assigneeValue] : [],
 				siteId: store.filter.site && store.filter.site !== '__network' ? store.filter.site : ''
 			},
-			sendSmsOnCreate ? 'המשימה נוספה — שולח סמס תזכורת...' : 'המשימה נוספה — לחצו עליה כדי להוסיף פרטים'
+			sendSmsOnCreate ? 'המשימה נוספה — שולח סמס תזכורת...' : 'המשימה נוספה — לחצו עליה כדי להוסיף פרטים',
+			true,
+			// השמירה נכשלה — הכותרת חוזרת לשדה (אלא אם כבר התחילו משימה חדשה)
+			() => {
+				if (!newTitle.trim()) newTitle = title;
+			}
 		);
 		if (ok) {
 			newTitle = '';
@@ -286,8 +296,7 @@
 
 	<button
 		type="submit"
-		disabled={!newTitle.trim()}
-		class="rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 px-5 py-2.5 text-sm font-black text-white transition hover:opacity-90 disabled:opacity-40 cursor-pointer"
+		class="rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 px-5 py-2.5 text-sm font-black text-white transition hover:opacity-90 cursor-pointer"
 	>
 		הוספה
 	</button>

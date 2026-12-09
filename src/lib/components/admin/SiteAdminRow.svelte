@@ -3,6 +3,7 @@
 	import { enhance } from '$app/forms';
 	import type { FreedomSite } from '$lib/sitesData';
 	import AvatarCropper from './AvatarCropper.svelte';
+	import { NETWORK_MSG } from '$lib/forms';
 
 	interface Admin {
 		adminEmail: string;
@@ -223,7 +224,8 @@
 	function onDragLeave(e: DragEvent) {
 		e.preventDefault();
 		e.stopPropagation();
-		if (e.currentTarget && !e.currentTarget.contains(e.relatedTarget as Node)) {
+		const el = e.currentTarget as HTMLElement | null;
+		if (el && !el.contains(e.relatedTarget as Node)) {
 			dragOver = false;
 		}
 	}
@@ -288,6 +290,7 @@
 	method="POST"
 	action="?/assign"
 	style="display: contents"
+	novalidate
 	bind:this={formEl}
 	use:enhance={({ action }) => {
 		const isRemove = action.search.includes('remove');
@@ -297,7 +300,19 @@
 		return async ({ result, update }) => {
 			busy = false;
 			if (result.type === 'success') {
-				flashOk(isRemove ? 'הוסר' : 'נשמר ✓');
+				// שדה אופציונלי שהשרת התאים/השמיט (טלפון, כתובת) — נשמר, והשורה אומרת מה השתנה
+				const data = result.data as { notice?: string; adapted?: Record<string, string> } | undefined;
+				if (data?.notice) status = { type: 'err', msg: `נשמר, אבל ${data.notice}` };
+				else flashOk(isRemove ? 'הוסר' : 'נשמר ✓');
+				// השרת התאים/השמיט שדה אופציונלי — השורה מציגה את הערך שנשמר, לא את מה שהוקלד
+				const ad = data?.adapted;
+				if (ad) {
+					if (ad.adminEmail !== undefined) email = ad.adminEmail;
+					if (ad.phone !== undefined) phone = ad.phone;
+					if (ad.communityId !== undefined) communityId = ad.communityId;
+					if (ad.siteUrl !== undefined) siteUrlVal = ad.siteUrl;
+					if (ad.siteImage !== undefined) siteImageOverride = ad.siteImage;
+				}
 				if (result.data?.historyEntry) onhistory?.(result.data.historyEntry);
 				if (isRemove) {
 					// מנקה רק את נתוני האדמין (המסגרות והתמונה) — שורת האתר עצמה קבועה ולא נמחקת
@@ -311,6 +326,10 @@
 				}
 			} else if (result.type === 'failure') {
 				status = { type: 'err', msg: (result.data?.error as string) ?? 'הפעולה נכשלה' };
+			} else if (result.type === 'error') {
+				// כשל רשת: update() היה מרנדר דף שגיאה במקום הפאנל ומוחק את מה שהוקלד
+				status = { type: 'err', msg: NETWORK_MSG };
+				return;
 			} else {
 				status = { type: 'err', msg: 'אירעה שגיאה' };
 			}

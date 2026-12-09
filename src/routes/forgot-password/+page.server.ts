@@ -1,6 +1,7 @@
 import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { requestPasswordReset, RecoveryError } from '$lib/server/recovery';
+import { logAuthFailure } from '$lib/server/authLog';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -25,9 +26,14 @@ export const actions: Actions = {
 			await requestPasswordReset(email, url.origin, fetch);
 		} catch (err) {
 			if (err instanceof RecoveryError && err.kind === 'rate') {
+				logAuthFailure('forgot-password rate-limited', { emailLen: email.length });
 				return fail(429, reply(false, email, 'ביקשתם יותר מדי פעמים. נסו שוב בעוד כמה דקות.'));
 			}
-			console.warn('forgot-password failed:', err instanceof Error ? err.message : err);
+			logAuthFailure('forgot-password failed', {
+				kind: err instanceof RecoveryError ? err.kind : 'unknown',
+				reason: err instanceof Error ? err.message.slice(0, 120) : String(err),
+				emailLen: email.length
+			});
 			return fail(503, reply(false, email, 'תקלה זמנית בשליחת המייל. נסו שוב בעוד רגע.'));
 		}
 		return reply(true, email);

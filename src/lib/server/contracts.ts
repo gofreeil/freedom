@@ -230,14 +230,47 @@ export async function runContractAction(
 		} else t = dropProposal(state);
 		if (!t.ok) return { ok: false, status: 400, message: t.message };
 
-		const res = await fetch(`${STRAPI_URL}/api/network-contracts`, {
-			method: 'PUT',
-			headers: headers(),
-			body: JSON.stringify({ siteId: site.id, state: t.state, rev }),
-			signal: AbortSignal.timeout(15_000)
-		});
+		// כתיבה: כשל רשת / 5xx → ניסיון חוזר אחד (ה-PUT מוגן ב-rev, אז בטוח לחזור עליו).
+		// כל כשל נרשם עם סיכום מה נשלח (אורכים בלבד — לא נוסח ההסכם עצמו).
+		const body = JSON.stringify({ siteId: site.id, state: t.state, rev });
+		const summary = {
+			action,
+			siteId: site.id,
+			rev,
+			textLen: t.state.current.text.length,
+			proposalLen: t.state.proposal?.text.length ?? 0,
+			bodyLen: body.length
+		};
+		let res: Response | null = null;
+		for (let w = 1; w <= 2; w++) {
+			let detail = '';
+			try {
+				res = await fetch(`${STRAPI_URL}/api/network-contracts`, {
+					method: 'PUT',
+					headers: headers(),
+					body,
+					signal: AbortSignal.timeout(15_000)
+				});
+				if (res.status < 500) break;
+				detail = (await res.text().catch(() => '')).slice(0, 200);
+			} catch (e) {
+				res = null;
+				detail = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+			}
+			console.error('[contracts] write failed', JSON.stringify({ ...summary, attempt: w, status: res?.status ?? 0, detail }));
+			if (w < 2) await new Promise((r) => setTimeout(r, 1500));
+		}
+		if (!res) throw new ContractStorageError('network-contracts PUT: אין תשובה מהשרת');
 		if (res.status === 409) continue; // חוזה אחר נשמר בדיוק עכשיו — מנסים שוב על הגרסה החדשה
-		if (!res.ok) throw new ContractStorageError(`network-contracts PUT failed: ${res.status}`);
+		if (!res.ok) {
+			if (res.status < 500) {
+				console.error(
+					'[contracts] write rejected',
+					JSON.stringify({ ...summary, status: res.status, detail: (await res.text().catch(() => '')).slice(0, 200) })
+				);
+			}
+			throw new ContractStorageError(`network-contracts PUT failed: ${res.status}`);
+		}
 		return { ok: true };
 	}
 	return { ok: false, status: 503, message: 'השרת עמוס כרגע — נסו שוב בעוד רגע' };

@@ -1,6 +1,8 @@
 <script lang="ts">
 	// ConferenceVotes.svelte — מערכת הצבעות הנהלה, חתימה וארכיון חתום בדף הישיבות/ועידה
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
+	import { showFeedback } from '$lib/forms';
+	import FormAlert from '$lib/components/FormAlert.svelte';
 
 	interface Props {
 		user?: {
@@ -56,6 +58,8 @@
 	let newDescription = $state('');
 	let useCustomOptions = $state(false);
 	let customOptionsText = $state('');
+	let createMissing = $state<string[]>([]);
+	let voteNote = $state('');
 
 	const currentVoterName = $derived((user?.name || user?.email || 'חבר הנהלה').trim());
 	const currentVoterKey = $derived((user?.email || user?.name || 'member').trim().toLowerCase());
@@ -75,17 +79,29 @@
 		} catch {}
 	});
 
-	function persist(next: ManagementVote[]) {
+	function persist(next: ManagementVote[]): boolean {
 		items = next;
 		try {
 			localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-		} catch {}
+			return true;
+		} catch {
+			// מכסת האחסון מלאה / גלישה פרטית — המשתמש צריך לדעת, לא לגלות ברענון שההצבעה נעלמה
+			voteNote = 'השמירה בדפדפן נכשלה (אין מקום פנוי באחסון) — השינוי יופיע עד שתרעננו את הדף בלבד.';
+			return false;
+		}
 	}
 
-	function createVote(e: SubmitEvent) {
+	async function createVote(e: SubmitEvent) {
 		e.preventDefault();
 		const title = newTitle.trim();
-		if (!title) return;
+		// בלי בועת `required` של הדפדפן (בדפדפני-פנים היא לא מוצגת): "חסר" ליד הכפתור
+		createMissing = title ? [] : ['נושא ההצבעה'];
+		if (!title) {
+			await tick();
+			showFeedback('vote-feedback', document.getElementById('new-vote-title') as HTMLInputElement | null);
+			return;
+		}
+		voteNote = '';
 
 		let options: VoteOption[] = [
 			{ id: 'for', label: 'בעד' },
@@ -103,6 +119,9 @@
 					id: `opt-${idx + 1}`,
 					label
 				}));
+			} else {
+				// לא חוסמים — פותחים עם ברירת המחדל, ואומרים למה (בעבר זה קרה בשקט)
+				voteNote = 'לא הוזנו לפחות שתי אפשרויות, ולכן ההצבעה נפתחה עם בעד / נגד / נמנע. אפשר למחוק אותה ולפתוח מחדש עם שתי אפשרויות ומעלה.';
 			}
 		}
 
@@ -118,6 +137,7 @@
 		};
 
 		persist([created, ...items]);
+		createMissing = [];
 		newTitle = '';
 		newDescription = '';
 		useCustomOptions = false;
@@ -331,6 +351,7 @@
 	{#if showCreateForm && user?.canManage}
 		<form
 			onsubmit={createVote}
+			novalidate
 			class="rounded-xl border border-indigo-400/30 bg-[#141c2f] p-3 space-y-2.5 text-xs"
 		>
 			<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -339,7 +360,6 @@
 					<input
 						id="new-vote-title"
 						type="text"
-						required
 						bind:value={newTitle}
 						placeholder="למשל: אישור תקציב פעילות חורף"
 						class="w-full rounded-lg border border-white/15 bg-black/40 px-2.5 py-1.5 text-xs text-white placeholder-gray-500 focus:border-indigo-400 focus:outline-none"
@@ -380,6 +400,7 @@
 				</div>
 			</div>
 
+			<FormAlert id="vote-feedback" missing={createMissing} />
 			{#if useCustomOptions}
 				<div>
 					<input
@@ -392,6 +413,8 @@
 			{/if}
 		</form>
 	{/if}
+
+	<FormAlert id="vote-note" tone="warn" message={voteNote} />
 
 	<!-- הצבעות הנהלה פעילות -->
 	{#if viewFilter !== 'signed'}

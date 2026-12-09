@@ -4,6 +4,7 @@
 // מוחזק כאן ולא ב-i18n.ts: טקסט מותג ארוך, שנוח יותר לתחזק כשכל שפה
 // עומדת לבדה ברצף אחד. השו"ת (aboutFaq.ts) עדיין בעברית בלבד — בעריכה.
 // ============================================================
+import { NETWORK_MSG } from '$lib/forms';
 
 export type AboutLang = 'he' | 'en';
 
@@ -94,6 +95,11 @@ export interface AdminsText {
 	send: string;
 	cancel: string;
 	sendFailed: string;
+	/** כותרת תיבת המשוב כשההודעה לא נשלחה */
+	msgNotSent: string;
+	msgTooShort: string;
+	/** בקשה שלא הגיעה לשרת (רשת / timeout) — הטופס נשאר מלא */
+	networkError: string;
 	/** תווית ה"משרה פנויה" בשפות שבהן שם הרכז (עברית, מהנתונים) לא מתאים להצגה */
 	vacantLabel: string;
 	/** "הגשת מועמדות" לרכז — הטופס שנפתח מהקישור "דרוש רכז" */
@@ -120,6 +126,14 @@ export interface AdminsText {
 		sending: string;
 		sent: string;
 		failed: string;
+		/** תיבת המשוב ליד הכפתור: כותרת, "חסר למלא", ופירוט לשדה מלא-אבל-לא-תקין */
+		notSent: string;
+		missingLabel: string;
+		advantageShort: string;
+		minChars: (n: number) => string;
+		invalid: string;
+		/** אחרי הצלחה: האימייל לא נראה תקין והושמט (לא חוסמים על שדה אופציונלי) */
+		emailDropped: string;
 	};
 	/** שמות האתרים לפי id; חסר = השם העברי מ-sitesData */
 	siteNames: Record<string, string>;
@@ -170,6 +184,9 @@ export const ADMINS_TEXT: Record<AboutLang, AdminsText> = {
 		send: 'שליחה',
 		cancel: 'ביטול',
 		sendFailed: 'שליחת ההודעה נכשלה — נסו שוב',
+		msgNotSent: 'ההודעה עוד לא נשלחה',
+		msgTooShort: 'ההודעה קצרה מדי — כתבו לפחות 5 תווים.',
+		networkError: NETWORK_MSG,
 		vacantLabel: 'דרוש רכז',
 		apply: {
 			linkTitle: (s) => `הגשת מועמדות לתפקיד רכז — ${s}`,
@@ -193,7 +210,13 @@ export const ADMINS_TEXT: Record<AboutLang, AdminsText> = {
 			submit: 'שליחת מועמדות',
 			sending: 'שולח…',
 			sent: 'תודה! המועמדות התקבלה ✓ נחזור אליכם בהקדם.',
-			failed: 'שליחת המועמדות נכשלה — נסו שוב'
+			failed: 'שליחת המועמדות נכשלה — נסו שוב',
+			notSent: 'המועמדות עוד לא נשלחה',
+			missingLabel: 'חסר למלא:',
+			advantageShort: 'היתרון שלכם',
+			minChars: (n) => `לפחות ${n} תווים`,
+			invalid: 'לא נראה תקין',
+			emailDropped: 'כתובת האימייל לא נראתה תקינה, אז לא צירפנו אותה — ניצור איתכם קשר בטלפון.'
 		},
 		siteNames: {}
 	},
@@ -227,6 +250,10 @@ export const ADMINS_TEXT: Record<AboutLang, AdminsText> = {
 		send: 'Send',
 		cancel: 'Cancel',
 		sendFailed: 'Sending the message failed — please try again',
+		msgNotSent: 'The message was not sent yet',
+		msgTooShort: 'The message is too short — please write at least 5 characters.',
+		networkError:
+			'The request did not reach the server (internet problem, or no answer). What you typed is still in the form — please try again in a moment.',
 		vacantLabel: 'Coordinator needed',
 		apply: {
 			linkTitle: (s) => `Apply to be the coordinator — ${s}`,
@@ -255,7 +282,13 @@ export const ADMINS_TEXT: Record<AboutLang, AdminsText> = {
 			submit: 'Send application',
 			sending: 'Sending…',
 			sent: "Thank you! Your application was received ✓ We'll get back to you soon.",
-			failed: 'Sending the application failed — please try again'
+			failed: 'Sending the application failed — please try again',
+			notSent: 'The application was not sent yet',
+			missingLabel: 'Missing:',
+			advantageShort: 'Your advantage',
+			minChars: (n) => `at least ${n} characters`,
+			invalid: "doesn't look valid",
+			emailDropped: "The email address didn't look valid, so we left it out — we'll contact you by phone."
 		},
 		siteNames: {
 			portal: 'Going to Freedom',

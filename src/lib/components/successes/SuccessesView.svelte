@@ -1,5 +1,8 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
+	import FormAlert from '$lib/components/FormAlert.svelte';
+	import { normalizeLink, showFeedback } from '$lib/forms';
+	import { SAVE_FAILED_MSG, imageToDataUrl, saveLocal } from '$lib/localPost';
 
 	interface UserProp {
 		name?: string;
@@ -91,6 +94,13 @@
 	let newImageUrl = $state('');
 	let imagePreview = $state('');
 	let fileInputRef = $state<HTMLInputElement | null>(null);
+	let contentEl = $state<HTMLTextAreaElement | null>(null);
+	/** משוב ליד כפתור הפרסום: מה חסר / מה השתבש */
+	let composeMsg = $state('');
+	let imageBusy = $state(false);
+	/** הודעה מעל הפיד: השמירה למכשיר נכשלה, או שהקישור לתמונה לא היה תקין */
+	let postNotice = $state('');
+	let editMsg = $state('');
 
 	// עריכת פוסט
 	let editingPostId = $state<string | null>(null);
@@ -133,35 +143,31 @@
 
 	function savePosts(newPosts: SuccessPost[]) {
 		posts = newPosts;
-		try {
-			localStorage.setItem(STORAGE_KEY, JSON.stringify(newPosts));
-		} catch (e) {
-			console.error('Failed to save successes to localStorage', e);
-		}
+		// שמירה שנכשלה (מכסת localStorage) לא נבלעת בשקט — הפוסט מוצג, והמשתמש יודע שלא נשמר
+		postNotice = saveLocal(STORAGE_KEY, newPosts) ? '' : SAVE_FAILED_MSG;
 	}
 
-	function handleImageUpload(e: Event) {
+	// תמונה מהטלפון שוקלת 4-12MB: מקטינים אוטומטית במקום לחסום ("מוגבל ל-5MB")
+	async function handleImageUpload(e: Event) {
 		const target = e.target as HTMLInputElement;
 		const file = target.files?.[0];
 		if (!file) return;
-
-		if (!file.type.startsWith('image/')) {
-			alert('יש לבחור קובץ תמונה בלבד');
-			return;
+		composeMsg = '';
+		imageBusy = true;
+		try {
+			const r = await imageToDataUrl(file);
+			if ('error' in r) {
+				composeMsg = r.error;
+				target.value = '';
+				await tick();
+				showFeedback('compose-feedback');
+			} else {
+				imagePreview = r.dataUrl;
+				newImageUrl = r.dataUrl;
+			}
+		} finally {
+			imageBusy = false;
 		}
-
-		if (file.size > 5 * 1024 * 1024) {
-			alert('גודל התמונה מוגבל לעד 5MB');
-			return;
-		}
-
-		const reader = new FileReader();
-		reader.onload = () => {
-			const dataUrl = reader.result as string;
-			imagePreview = dataUrl;
-			newImageUrl = dataUrl;
-		};
-		reader.readAsDataURL(file);
 	}
 
 	function removeSelectedImage() {
@@ -170,9 +176,24 @@
 		if (fileInputRef) fileInputRef.value = '';
 	}
 
-	function handleCreatePost(e: SubmitEvent) {
+	async function handleCreatePost(e: SubmitEvent) {
 		e.preventDefault();
-		if (!newContent.trim()) return;
+		composeMsg = '';
+		// בדיקה שלנו ולא בועת הדפדפן (לא מוצגת בדפדפן-פנים של וואטסאפ/טלגרם); הכפתור פעיל תמיד
+		if (!newContent.trim()) {
+			composeMsg = 'כתבו קודם את תוכן הפוסט — בלי טקסט אי אפשר לפרסם.';
+			await tick();
+			showFeedback('compose-feedback', contentEl);
+			return;
+		}
+		// תמונה: שהועלתה — כמו שהיא; קישור מודבק — מחלצים כתובת תקינה (או מוסיפים https://).
+		// קישור שאי אפשר להבין לא חוסם את הפרסום: מפרסמים בלי תמונה ואומרים על כך.
+		let image = imagePreview;
+		let imageNote = '';
+		if (!image && newImageUrl.trim()) {
+			image = normalizeLink(newImageUrl, 2000);
+			if (!image) imageNote = 'הקישור לתמונה לא נראה תקין, ולכן הפוסט פורסם בלי תמונה.';
+		}
 
 		const post: SuccessPost = {
 			id: `succ-${Date.now()}`,
@@ -182,12 +203,13 @@
 			createdAt: new Date().toISOString(),
 			category: newCategory,
 			content: newContent.trim(),
-			imageUrl: (imagePreview || newImageUrl.trim()) || undefined,
+			imageUrl: image || undefined,
 			reactions: {},
 			comments: []
 		};
 
 		savePosts([post, ...posts]);
+		if (imageNote && !postNotice) postNotice = imageNote;
 
 		newContent = '';
 		newImageUrl = '';
@@ -203,23 +225,32 @@
 
 	function startEditPost(p: SuccessPost) {
 		editingPostId = p.id;
+		editMsg = '';
 		editContent = p.content;
 		editImageUrl = p.imageUrl || '';
 		editCategory = p.category;
 	}
 
 	function saveEditPost(id: string) {
-		if (!editContent.trim()) return;
+		if (!editContent.trim()) {
+			editMsg = 'התוכן לא יכול להיות ריק — כתבו משהו או בטלו את העריכה.';
+			return;
+		}
+		// תמונה שהועלתה (data URL) נשארת; קישור — מחלצים כתובת תקינה, ולא תקין = בלי תמונה (ומודיעים)
+		const rawImage = editImageUrl.trim();
+		const editImage = rawImage.startsWith('data:image/') ? rawImage : normalizeLink(rawImage, 2000);
+		const linkNote = rawImage && !editImage ? 'הקישור לתמונה לא נראה תקין, ולכן הפוסט נשמר בלי תמונה.' : '';
 		const updated = posts.map((p) => {
 			if (p.id !== id) return p;
 			return {
 				...p,
 				content: editContent.trim(),
-				imageUrl: editImageUrl.trim() || undefined,
+				imageUrl: editImage || undefined,
 				category: editCategory || p.category
 			};
 		});
 		savePosts(updated);
+		if (linkNote && !postNotice) postNotice = linkNote;
 		editingPostId = null;
 	}
 
@@ -348,6 +379,7 @@
 	<!-- תיבת פרסום הצלחה של התנועה (לאדמינים) -->
 	{#if canManage && showComposer}
 		<form
+			novalidate
 			onsubmit={handleCreatePost}
 			class="mb-4 overflow-hidden rounded-2xl border border-amber-400/30 bg-[#161f36] p-3.5 sm:p-4 shadow-xl transition-all"
 		>
@@ -368,6 +400,7 @@
 			</div>
 
 			<textarea
+				bind:this={contentEl}
 				bind:value={newContent}
 				required
 				rows="3"
@@ -423,15 +456,20 @@
 					</button>
 					<button
 						type="submit"
-						disabled={!newContent.trim()}
+						disabled={imageBusy}
 						class="flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-amber-500 to-pink-600 px-4 py-1.5 text-xs sm:text-sm font-bold text-white transition hover:opacity-90 disabled:opacity-40 cursor-pointer shadow-sm"
 					>
-						<span>פרסם הצלחה</span>
+						<span>{imageBusy ? 'מעבד תמונה…' : 'פרסם הצלחה'}</span>
 						<span aria-hidden="true">🚀</span>
 					</button>
 				</div>
 			</div>
+			<FormAlert id="compose-feedback" class="mt-2.5" message={composeMsg} />
 		</form>
+	{/if}
+
+	{#if postNotice}
+		<FormAlert id="post-notice" tone="warn" class="mb-3" message={postNotice} />
 	{/if}
 
 	<!-- סרגל חיפוש וקטגוריות קומפקטי -->
@@ -541,6 +579,9 @@
 								placeholder="כתובת תמונה..."
 								class="mt-2 w-full rounded-lg border border-white/15 bg-white/5 px-2 py-1 text-xs text-white"
 							/>
+							{#if editMsg}
+								<p class="mt-1 text-xs font-bold text-red-300" role="alert">{editMsg}</p>
+							{/if}
 							<div class="mt-2 flex justify-end gap-2">
 								<button
 									type="button"

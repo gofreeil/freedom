@@ -252,3 +252,22 @@ button,
         padding-top: env(safe-area-inset-top, 0px);
     }
 }
+
+/* הבהוב (כתום) להסבת תשומת לב לשדה שחסר סימון — טפסים סלחניים, ראו $lib/forms.ts (flashEl) */
+.attn-blink {
+    animation: attn-blink 0.8s ease-in-out 4;
+    border-radius: 0.75rem;
+}
+
+@keyframes attn-blink {
+    0%,
+    100% {
+        background: transparent;
+        box-shadow: 0 0 0 0 transparent;
+    }
+
+    50% {
+        background: rgba(245, 158, 11, 0.28);
+        box-shadow: 0 0 0 6px rgba(245, 158, 11, 0.45);
+    }
+}

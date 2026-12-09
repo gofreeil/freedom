@@ -73,6 +73,21 @@ export function readCookie(cookieHeader: string | null | undefined, name: string
 	return null;
 }
 
+/**
+ * כשל HTTP מול ה-Strapi המשותף, עם הסטטוס — כדי להבדיל "פרטים שגויים" (4xx) מ"השרת
+ * לא עונה" (5xx / רשת), ולא להציג למשתמש "אימייל או סיסמה שגויים" כשהתקלה אצלנו.
+ */
+export class StrapiHttpError extends Error {
+	constructor(
+		message: string,
+		public status: number,
+		/** גוף התשובה (חתוך) — ליומן בלבד, לא למשתמש */
+		public body = ''
+	) {
+		super(message);
+	}
+}
+
 /** לוגין מול ה-Strapi המשותף */
 export async function strapiLogin(identifier: string, password: string): Promise<{ jwt: string; user: StrapiUser }> {
 	const res = await fetch(STRAPI_URL + '/api/auth/local', {
@@ -81,7 +96,7 @@ export async function strapiLogin(identifier: string, password: string): Promise
 		body: JSON.stringify({ identifier, password }),
 		signal: AbortSignal.timeout(10_000)
 	});
-	if (!res.ok) throw new Error('login failed');
+	if (!res.ok) throw new StrapiHttpError('login failed', res.status, (await res.text().catch(() => '')).slice(0, 300));
 	return res.json();
 }
 
@@ -94,8 +109,8 @@ export async function strapiRegister(username: string, email: string, password: 
 		signal: AbortSignal.timeout(10_000)
 	});
 	if (!res.ok) {
-		const text = await res.text();
-		throw new Error('register failed: ' + text);
+		const text = (await res.text().catch(() => '')).slice(0, 300);
+		throw new StrapiHttpError('register failed: ' + text, res.status, text);
 	}
 	return res.json();
 }

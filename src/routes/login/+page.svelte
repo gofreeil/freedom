@@ -1,14 +1,21 @@
 <script lang="ts">
+	import { tick, untrack } from 'svelte';
 	import FirstTimeTip from '$lib/components/FirstTimeTip.svelte';
 	import PasswordInput from '$lib/components/PasswordInput.svelte';
+	import FormAlert from '$lib/components/FormAlert.svelte';
 	import { signIn } from '@auth/sveltekit/client';
+	import { describeInvalid, failureText, invalidFields, showFeedback } from '$lib/forms';
 
 	let { data } = $props();
 
-	let email = $state('');
+	let email = $state(untrack(() => data.email ?? ''));
 	let password = $state('');
 	let loading = $state<'google' | 'facebook' | 'credentials' | 'sso' | null>(null);
-	let err = $state<string | null>(null);
+	/** שגיאת הכניסה בסיסמה — מוצגת ליד הכפתור. wrong = אימייל/סיסמה שגויים; service = תקלה אצלנו; net = רשת */
+	let err = $state<{ kind: 'wrong' | 'service' | 'net'; text: string } | null>(null);
+	let missing = $state<string[]>([]);
+	let formEl = $state<HTMLFormElement | null>(null);
+	const FIELD_NAMES = { email: 'אימייל', password: 'סיסמה' };
 
 	// האימייל שהוקלד נשלח לדף השחזור - לא צריך להקליד אותו פעמיים.
 	// כפתור וואטסאפ לאדמין הרשת - למי שנתקע עם הסיסמה/הכניסה
@@ -37,19 +44,47 @@
 
 	async function credentials(e: Event) {
 		e.preventDefault();
-		loading = 'credentials';
+		if (loading) return;
 		err = null;
-		const res = await signIn('credentials', {
-			email: email.trim().toLowerCase(),
-			password,
-			redirect: false,
-			callbackUrl: data.redirectTo || '/'
-		});
-		if (res?.error) {
-			err = 'אימייל או סיסמה שגויים';
-			loading = null;
-		} else {
+		missing = [];
+		// בדיקה שלנו במקום הבועה של הדפדפן: בדפדפני-פנים של וואטסאפ/טלגרם היא לא מוצגת
+		const bad = invalidFields(formEl);
+		if (bad.length) {
+			missing = describeInvalid(bad, FIELD_NAMES);
+			await tick();
+			showFeedback('login-feedback', bad[0]);
+			return;
+		}
+		loading = 'credentials';
+		let leaving = false;
+		try {
+			const res = await signIn('credentials', {
+				email: email.trim().toLowerCase(),
+				password,
+				redirect: false,
+				callbackUrl: data.redirectTo || '/'
+			});
+			if (res?.error) {
+				// strapi_unavailable (ראו src/auth.ts): שרת ההתחברות לא ענה — לא אומרים "סיסמה שגויה"
+				err =
+					res.error === 'CredentialsSignin' && res.code !== 'strapi_unavailable'
+						? { kind: 'wrong', text: 'אימייל או סיסמה שגויים.' }
+						: {
+								kind: 'service',
+								text: 'שרת ההתחברות לא ענה כרגע, ולכן לא בדקנו את הסיסמה. זו תקלה זמנית אצלנו — נסו שוב בעוד רגע.'
+							};
+				return;
+			}
+			leaving = true;
 			window.location.href = withWelcome(data.redirectTo || '/');
+		} catch (e) {
+			err = { kind: 'net', text: failureText(e, 'ההתחברות לא הושלמה. נסו שוב.') };
+		} finally {
+			if (!leaving) {
+				loading = null;
+				await tick();
+				if (err || missing.length) showFeedback('login-feedback');
+			}
 		}
 	}
 
@@ -116,15 +151,10 @@
 			</div>
 		{/if}
 
-		{#if err || data.error}
+		{#if data.error}
+			<!-- שגיאה שחזרה בכתובת (כניסה עם Google/Facebook/SSO שנכשלה). שגיאת סיסמה מוצגת ליד הכפתור -->
 			<div class="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-center text-sm text-red-400">
-				{err ?? 'שגיאה בהתחברות. נסו שוב.'}
-				{#if err}
-					<ul class="mt-2 list-disc space-y-1 pr-5 text-right text-xs leading-relaxed text-gray-300">
-						<li>נרשמתם בעבר עם <strong>Google</strong> או <strong>Facebook</strong>? אז אין לכם סיסמה — היכנסו עם הכפתורים שלמעלה.</li>
-						<li>שכחתם את הסיסמה? <a href={forgotHref} class="font-bold text-purple-300 underline">שלחו לי קישור לבחירת סיסמה חדשה</a></li>
-					</ul>
-				{/if}
+				שגיאה בהתחברות. נסו שוב.
 			</div>
 		{/if}
 
@@ -225,19 +255,23 @@
 			<div class="h-px flex-1 bg-white/10"></div>
 		</div>
 
-		<form onsubmit={credentials} class="space-y-4">
+		<form bind:this={formEl} novalidate onsubmit={credentials} class="space-y-4">
 			<input
 				type="email"
 				required
 				bind:value={email}
 				placeholder="אימייל"
+				aria-label="אימייל"
 				autocomplete="email"
+				inputmode="email"
+				maxlength="254"
 				class="w-full rounded-xl border border-white/10 bg-[#1e293b] px-4 py-3 text-white placeholder-gray-500 focus:border-purple-500 focus:outline-none"
 			/>
 			<PasswordInput
 				required
 				bind:value={password}
 				placeholder="סיסמה"
+				aria-label="סיסמה"
 				autocomplete="current-password"
 				class="w-full rounded-xl border border-white/10 bg-[#1e293b] px-4 py-3 text-white placeholder-gray-500 focus:border-purple-500 focus:outline-none"
 			/>
@@ -245,6 +279,15 @@
 				<a href={forgotHref} class="text-sm text-purple-400 hover:text-purple-300">שכחתי סיסמה</a>
 				<a href={waHref} target="_blank" rel="noopener noreferrer" class="ms-3 text-sm text-emerald-400 hover:text-emerald-300">💬 נתקלת בבעיה? כתבו לאדמין בוואטסאפ</a>
 			</div>
+			<!-- משוב ליד הכפתור: מה חסר / למה הכניסה נכשלה / מה לעשות -->
+			<FormAlert id="login-feedback" title={missing.length ? 'ההתחברות עוד לא נשלחה' : 'ההתחברות לא הצליחה'} {missing} message={err?.text ?? ''}>
+				{#if err?.kind === 'wrong'}
+					<ul class="mt-2 list-disc space-y-1 pr-5 text-right text-xs leading-relaxed text-gray-300">
+						<li>נרשמתם בעבר עם <strong>Google</strong> או <strong>Facebook</strong>? אז אין לכם סיסמה — היכנסו עם הכפתורים שלמעלה.</li>
+						<li>שכחתם את הסיסמה? <a href={forgotHref} class="font-bold text-purple-300 underline">שלחו לי קישור לבחירת סיסמה חדשה</a></li>
+					</ul>
+				{/if}
+			</FormAlert>
 			<button
 				type="submit"
 				disabled={loading === 'credentials'}

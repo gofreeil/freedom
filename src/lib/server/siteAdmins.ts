@@ -171,24 +171,60 @@ export async function getSiteAdmins(
  * בשרת ולא בדפדפן — כדי שהסידור יהיה זהה בכל מכשיר ולכל המבקרים.
  */
 export async function setSiteAdminsOrder(jwt: string, order: string[]): Promise<void> {
-	const res = await fetch(`${STRAPI_URL}/api/site-admins`, {
-		method: 'PUT',
-		headers: authHeaders(jwt),
-		body: JSON.stringify({ order })
-	});
-	if (!res.ok) throw new Error(`site-admins order PUT failed: ${res.status}`);
-	invalidateCaches(); // הסדר החדש צריך להופיע מיד בפאנל וגם בתצוגה הציבורית
+	// הסדר החדש צריך להופיע מיד בפאנל וגם בתצוגה הציבורית (putStore מרוקן את המטמונים)
+	await putStore(jwt, { order }, { kind: 'order', count: order.length });
+}
+
+/**
+ * PUT ל-/api/site-admins. כשל רשת / timeout / 5xx → ניסיון חוזר אחד אחרי 1.5 שניות (הכתיבה
+ * אידמפוטנטית: אותו ערך נכתב פעמיים). כל כשל נרשם ליומן עם סיכום מה נשלח — אורכים בלבד,
+ * לא התוכן (יש שם תמונות data URL ופרטי קשר) — ועם תשובת השרת, כדי שאפשר יהיה לראות מה נשבר.
+ */
+async function putStore(
+	jwt: string,
+	payload: Record<string, unknown>,
+	summary: Record<string, unknown>
+): Promise<void> {
+	const body = JSON.stringify(payload);
+	let lastStatus = 0;
+	for (let attempt = 1; attempt <= 2; attempt++) {
+		let detail = '';
+		lastStatus = 0;
+		try {
+			const res = await fetch(`${STRAPI_URL}/api/site-admins`, {
+				method: 'PUT',
+				headers: authHeaders(jwt),
+				body,
+				signal: AbortSignal.timeout(15_000)
+			});
+			if (res.ok) {
+				invalidateCaches();
+				return;
+			}
+			lastStatus = res.status;
+			detail = (await res.text().catch(() => '')).slice(0, 200);
+		} catch (e) {
+			detail = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+		}
+		console.error('[site-admins] write failed', JSON.stringify({ ...summary, bodyLen: body.length, attempt, status: lastStatus, detail }));
+		// 4xx = הבעיה בנתונים עצמם — ניסיון חוזר לא יעזור
+		if (lastStatus >= 400 && lastStatus < 500) break;
+		if (attempt < 2) await new Promise((r) => setTimeout(r, 1500));
+	}
+	throw new Error(`site-admins PUT failed: ${lastStatus}`);
 }
 
 /** עדכון מינוי לאתר בודד (admin=null מוחק) */
 async function putSiteAdmin(jwt: string, siteId: string, admin: SiteAdmin | null): Promise<void> {
-	const res = await fetch(`${STRAPI_URL}/api/site-admins`, {
-		method: 'PUT',
-		headers: authHeaders(jwt),
-		body: JSON.stringify({ siteId, admin })
+	await putStore(jwt, { siteId, admin }, {
+		siteId,
+		remove: !admin,
+		nameLen: admin?.adminName?.length ?? 0,
+		roleLen: admin?.role?.length ?? 0,
+		phoneLen: admin?.phone?.length ?? 0,
+		avatarLen: admin?.avatarUrl?.length ?? 0,
+		imageLen: admin?.siteMeta?.image?.length ?? 0
 	});
-	if (!res.ok) throw new Error(`site-admins PUT failed: ${res.status}`);
-	invalidateCaches();
 }
 
 /** סנכרון מראת מטא-דאטה ציבורית תחת __meta__<siteId> כדי ש-GET /api/site-admins/public יחזיר גם שם/תיאור/תמונה */

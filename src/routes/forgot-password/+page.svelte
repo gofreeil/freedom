@@ -1,10 +1,48 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
+	import type { SubmitFunction } from '@sveltejs/kit';
+	import FormAlert from '$lib/components/FormAlert.svelte';
+	import { describeInvalid, failureText, invalidFields, showFeedback, NETWORK_MSG } from '$lib/forms';
 
 	let { data, form } = $props();
 
 	let email = $state(data.email || '');
 	let loading = $state(false);
+	// משוב ליד הכפתור (בדפדפני-פנים של וואטסאפ/טלגרם בועת ה-required של הדפדפן לא מוצגת)
+	let missing = $state<string[]>([]);
+	let localError = $state('');
+	const message = $derived(localError || (form?.error ?? ''));
+
+	/** משותף לטופס הראשי ולטופס "שלחו שוב" */
+	const send: SubmitFunction = ({ cancel, formElement }) => {
+		if (loading) return cancel();
+		missing = [];
+		localError = '';
+		const bad = invalidFields(formElement);
+		if (bad.length) {
+			missing = describeInvalid(bad, { email: 'אימייל' });
+			tick().then(() => showFeedback('forgot-feedback', bad[0]));
+			return cancel();
+		}
+		loading = true;
+		return async ({ result, update }) => {
+			try {
+				// תקלת רשת / שרת שלא ענה: לא מרנדרים דף שגיאה — ההודעה נשארת ליד הכפתור
+				if (result.type === 'error') {
+					localError = NETWORK_MSG;
+					return;
+				}
+				await update({ reset: false });
+			} catch (e) {
+				localError = failureText(e, 'הבקשה לא הושלמה. נסו שוב בעוד רגע.');
+			} finally {
+				loading = false;
+				await tick();
+				if (localError || form?.error) showFeedback('forgot-feedback');
+			}
+		};
+	};
 	// בפועל השרת מגביל לשליחה אחת ל-45 שניות לכתובת; מעט מעל כדי שהלחיצה החוזרת תמיד תשלח.
 	const COOLDOWN = 50;
 	let cooldown = $state(0);
@@ -75,17 +113,7 @@
 					<li>הקלקה על הקישור במייל מחברת אתכם מיד, בלי להתחבר שוב.</li>
 				</ul>
 
-				<form
-					method="POST"
-					action="?/send"
-					use:enhance={() => {
-						loading = true;
-						return async ({ update }) => {
-							await update({ reset: false });
-							loading = false;
-						};
-					}}
-				>
+				<form method="POST" action="?/send" novalidate use:enhance={send}>
 					<input type="hidden" name="email" value={sentTo} />
 					<button
 						type="submit"
@@ -96,11 +124,7 @@
 					</button>
 				</form>
 
-				{#if form?.error}
-					<div role="alert" class="mt-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-center text-sm text-red-400">
-						{form.error}
-					</div>
-				{/if}
+				<FormAlert id="forgot-feedback" class="mt-4 text-center" {message} />
 
 				<p class="mt-5 text-center text-sm text-gray-400">
 					טעות בכתובת?
@@ -115,18 +139,7 @@
 					</p>
 				</div>
 
-				<form
-					method="POST"
-					action="?/send"
-					class="space-y-4"
-					use:enhance={() => {
-						loading = true;
-						return async ({ update }) => {
-							await update({ reset: false });
-							loading = false;
-						};
-					}}
-				>
+				<form method="POST" action="?/send" class="space-y-4" novalidate use:enhance={send}>
 					<label class="block">
 						<span class="mb-1.5 block text-sm text-gray-300">האימייל שלכם</span>
 						<!-- svelte-ignore a11y_autofocus -->
@@ -144,11 +157,7 @@
 						/>
 					</label>
 
-					{#if form?.error}
-						<div role="alert" class="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-center text-sm text-red-400">
-							{form.error}
-						</div>
-					{/if}
+					<FormAlert id="forgot-feedback" title={missing.length ? 'המייל עוד לא נשלח' : ''} {missing} {message} />
 
 					<button
 						type="submit"

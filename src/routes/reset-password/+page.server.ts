@@ -1,6 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { confirmPasswordReset, RecoveryError, SHARED_COOKIE, sharedCookieOptions } from '$lib/server/recovery';
+import { logAuthFailure } from '$lib/server/authLog';
 
 // אחרי שהסיסמה נקבעה המשתמש נכנס מיד: שותלים את העוגייה המשותפת gofreeil-auth
 // (מחברת אותו גם בשאר אתרי הרשת) וממשיכים לגשר ה-SSO של האתר, שמקים את הסשן.
@@ -28,13 +29,19 @@ export const actions: Actions = {
 		try {
 			jwt = await confirmPasswordReset(code, password, fetch);
 		} catch (err) {
+			const kind = err instanceof RecoveryError ? err.kind : 'unknown';
+			logAuthFailure('reset-password failed', {
+				kind,
+				codeLen: code.length,
+				passwordLen: password.length,
+				reason: err instanceof Error ? err.message.slice(0, 120) : String(err)
+			});
 			if (err instanceof RecoveryError && err.kind === 'invalid') {
 				return failReset(400, 'הקישור כבר נוצל או שפג תוקפו (הוא תקף לשעתיים).', true);
 			}
 			if (err instanceof RecoveryError && err.kind === 'rate') {
 				return failReset(429, 'יותר מדי ניסיונות. נסו שוב בעוד כמה דקות.');
 			}
-			console.warn('reset-password failed:', err instanceof Error ? err.message : err);
 			return failReset(503, 'תקלה זמנית בשרת. נסו שוב בעוד רגע.');
 		}
 

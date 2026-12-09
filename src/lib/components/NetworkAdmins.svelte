@@ -14,8 +14,10 @@
 	// הדף) — תמונות האדמינים שמורות כ-data URL, ואין סיבה להעמיס אותן על כל
 	// מי שנכנס לאודות.
 	// ============================================================
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { page } from '$app/state';
+	import FormAlert from '$lib/components/FormAlert.svelte';
+	import { isNetworkError, showFeedback } from '$lib/forms';
 	import { SITES, type FreedomSite } from '$lib/sitesData';
 	import { PUBLIC_SITE_ROWS_GRID_COLS } from '$lib/components/admin/sitesGrid';
 	import { withIntent } from '$lib/authIntent';
@@ -91,6 +93,8 @@
 	let sending = $state(false);
 	let msgError = $state('');
 	let msgSent = $state(false);
+	let msgEl = $state<HTMLTextAreaElement | null>(null);
+	const MSG_MIN = 5;
 	const loggedIn = $derived(!!page.data.user);
 
 	function openMessage(site: FreedomSite, admin: PublicAdmin) {
@@ -103,6 +107,14 @@
 
 	async function sendMessage() {
 		if (!msgFor || sending) return;
+		// בדיקה שלנו ולא בועת הדפדפן (בדפדפן-פנים של וואטסאפ/טלגרם היא לא מוצגת): הכפתור
+		// פעיל תמיד, והמשוב יושב מעליו.
+		if (msgText.trim().length < MSG_MIN) {
+			msgError = tx.msgTooShort;
+			await tick();
+			showFeedback('msg-feedback', msgEl);
+			return;
+		}
 		sending = true;
 		msgError = '';
 		try {
@@ -115,7 +127,10 @@
 			if (!res.ok) throw new Error(json.error || tx.sendFailed);
 			msgSent = true;
 		} catch (e) {
-			msgError = e instanceof Error ? e.message : tx.sendFailed;
+			// כשל רשת = TypeError("Failed to fetch") — לא מציגים אותו; הטקסט נשאר בתיבה
+			msgError = isNetworkError(e) ? tx.networkError : e instanceof Error && e.message ? e.message : tx.sendFailed;
+			await tick();
+			showFeedback('msg-feedback');
 		} finally {
 			sending = false;
 		}
@@ -140,11 +155,24 @@
 	let applying = $state(false);
 	let applyError = $state('');
 	let applySent = $state(false);
-	const applyReady = $derived(
-		form.name.trim().length >= 2 &&
-			form.phone.replace(/\D/g, '').length >= 9 &&
-			form.advantage.trim().length >= 10
-	);
+	/** שדות חובה שחסרים / לא תקינים — מוצגים בתיבת המשוב ליד הכפתור */
+	let applyMissing = $state<string[]>([]);
+	/** שדות אופציונליים שהשרת השמיט כי לא היו תקינים (ראו dropped ב-/api/coordinator-application) */
+	let applyDropped = $state<string[]>([]);
+
+	/** מה חסר בטופס — [מזהה השדה, שם להצגה]. הכפתור לעולם לא "מושבת בשקט" */
+	function checkApply(): [string, string][] {
+		const a = tx.apply;
+		const out: [string, string][] = [];
+		if (form.name.trim().length < 2) out.push(['apply-name', a.name]);
+		const digits = form.phone.replace(/\D/g, '').length;
+		if (!form.phone.trim()) out.push(['apply-phone', a.phone]);
+		else if (digits < 9) out.push(['apply-phone', `${a.phone} (${a.invalid})`]);
+		const adv = form.advantage.trim().length;
+		if (adv === 0) out.push(['apply-advantage', a.advantageShort]);
+		else if (adv < 10) out.push(['apply-advantage', `${a.advantageShort} (${a.minChars(10)})`]);
+		return out;
+	}
 
 	function openApply(site: FreedomSite) {
 		waFor = null;
@@ -152,24 +180,36 @@
 		applyFor = site;
 		form = { ...emptyForm(), name: page.data.user?.name ?? '', email: page.data.user?.email ?? '' };
 		applyError = '';
+		applyMissing = [];
+		applyDropped = [];
 		applySent = false;
 	}
 
 	async function submitApply() {
-		if (!applyFor || applying || !applyReady) return;
-		applying = true;
+		if (!applyFor || applying) return;
 		applyError = '';
+		const bad = checkApply();
+		applyMissing = bad.map(([, label]) => label);
+		if (bad.length) {
+			await tick();
+			showFeedback('apply-feedback', document.getElementById(bad[0][0]) as HTMLInputElement | null);
+			return;
+		}
+		applying = true;
 		try {
 			const res = await fetch('/api/coordinator-application', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ siteId: applyFor.id, ...form })
 			});
-			const json = (await res.json().catch(() => ({}))) as { error?: string };
+			const json = (await res.json().catch(() => ({}))) as { error?: string; dropped?: string[] };
 			if (!res.ok) throw new Error(json.error || tx.apply.failed);
+			applyDropped = Array.isArray(json.dropped) ? json.dropped : [];
 			applySent = true;
 		} catch (e) {
-			applyError = e instanceof Error ? e.message : tx.apply.failed;
+			applyError = isNetworkError(e) ? tx.networkError : e instanceof Error && e.message ? e.message : tx.apply.failed;
+			await tick();
+			showFeedback('apply-feedback');
 		} finally {
 			applying = false;
 		}
@@ -496,6 +536,7 @@
 				</div>
 			{:else}
 				<form
+					novalidate
 					onsubmit={(e) => {
 						e.preventDefault();
 						sendMessage();
@@ -504,6 +545,7 @@
 					<label for="msg-text" class="sr-only">{tx.msgLabel}</label>
 					<textarea
 						id="msg-text"
+						bind:this={msgEl}
 						bind:value={msgText}
 						rows="5"
 						maxlength="2000"
@@ -515,13 +557,11 @@
 					<p class="mt-1 text-xs text-gray-500">
 						{tx.msgHint}
 					</p>
-					{#if msgError}
-						<p class="mt-2 text-sm font-semibold text-red-400">{msgError}</p>
-					{/if}
+					<FormAlert id="msg-feedback" class="mt-2" title={tx.msgNotSent} message={msgError} />
 					<div class="mt-4 flex flex-wrap gap-2">
 						<button
 							type="submit"
-							disabled={sending || msgText.trim().length < 5}
+							disabled={sending}
 							class="rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 px-5 py-2 text-sm font-black text-white transition hover:opacity-90 disabled:opacity-40"
 						>
 							{sending ? tx.sending : tx.send}
@@ -563,6 +603,9 @@
 				<p class="rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-3 text-sm leading-relaxed text-emerald-200">
 					{a.sent}
 				</p>
+				{#if applyDropped.includes('email')}
+					<p class="mt-2 text-xs leading-relaxed text-amber-200">{a.emailDropped}</p>
+				{/if}
 				<div class="mt-4">
 					<button
 						type="button"
@@ -574,6 +617,7 @@
 				</div>
 			{:else}
 				<form
+					novalidate
 					class="space-y-3"
 					onsubmit={(e) => {
 						e.preventDefault();
@@ -685,14 +729,18 @@
 					</div>
 
 					<p class="text-xs text-gray-500">{a.hint}</p>
-					{#if applyError}
-						<p class="text-sm font-semibold text-red-400">{applyError}</p>
-					{/if}
+					<FormAlert
+						id="apply-feedback"
+						title={a.notSent}
+						missing={applyMissing}
+						message={applyError}
+						missingLabel={a.missingLabel}
+					/>
 
 					<div class="flex flex-wrap gap-2 pt-1">
 						<button
 							type="submit"
-							disabled={applying || !applyReady}
+							disabled={applying}
 							class="rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 px-5 py-2 text-sm font-black text-white transition hover:opacity-90 disabled:opacity-40"
 						>
 							{applying ? a.sending : a.submit}

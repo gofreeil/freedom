@@ -2,8 +2,10 @@ import { SvelteKitAuth } from '@auth/sveltekit';
 import Google from '@auth/sveltekit/providers/google';
 import Facebook from '@auth/sveltekit/providers/facebook';
 import Credentials from '@auth/sveltekit/providers/credentials';
+import { CredentialsSignin } from '@auth/core/errors';
 import type { Handle } from '@sveltejs/kit';
 import {
+	StrapiHttpError,
 	strapiLogin,
 	getStrapiMe,
 	getOrCreateStrapiJwt,
@@ -14,6 +16,15 @@ import {
 	saveOAuthProfile
 } from '$lib/server/strapiAuth';
 import { syncAvatar } from '$lib/server/userAvatar';
+import { logAuthFailure } from '$lib/server/authLog';
+
+/**
+ * שרת ההתחברות (Strapi) לא ענה / נפל / הגביל — התקלה אצלנו, לא אצל המשתמש. הקוד עובר
+ * ללקוח ב-?code= (ראו signIn ב-/login), כדי שיוצג "נסו שוב בעוד רגע" ולא "סיסמה שגויה".
+ */
+class AuthServiceUnavailable extends CredentialsSignin {
+	code = 'strapi_unavailable';
+}
 
 const AUTH_SECRET          = process.env.AUTH_SECRET          ?? '';
 
@@ -63,7 +74,19 @@ const providers = [
 					email: user.email ?? emailLc,
 					strapiJwt: jwt
 				} as { id: string; name: string; email: string; strapiJwt: string };
-			} catch {
+			} catch (e) {
+				// 400/401/403 = אימייל או סיסמה שגויים. כל השאר (רשת, timeout, 5xx, 429) הוא
+				// תקלה שלנו — לא אומרים למשתמש שהסיסמה שגויה, ורושמים ליומן מה קרה (בלי פרטים אישיים).
+				const status = e instanceof StrapiHttpError ? e.status : 0;
+				const ours = status === 0 || status === 429 || status >= 500;
+				logAuthFailure('credentials login failed', {
+					status,
+					ours,
+					emailLen: emailLc.length,
+					passwordLen: String(credentials.password).length,
+					reason: e instanceof StrapiHttpError ? e.body.slice(0, 120) : String((e as Error)?.name ?? e)
+				});
+				if (ours) throw new AuthServiceUnavailable();
 				return null;
 			}
 		}

@@ -3,7 +3,9 @@
 	// GoogleCalendarPanel — ניהול תזכורות ואירועים ביומן גוגל ישירות מתוך הפאנל.
 	// כולל הטמעת יומן Google Calendar, יצירת תזכורות מהירה וסנכרון משימות עם יעד.
 	// ============================================================
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
+	import { showFeedback } from '$lib/forms';
+	import FormAlert from '$lib/components/FormAlert.svelte';
 	import type { TeamStore } from './teamStore.svelte';
 	import { isOverdue, todayStr, type BoardTask } from '$lib/teamBoard';
 	import { getSite } from '$lib/sitesData';
@@ -64,21 +66,35 @@
 	let remTime = $state('10:00');
 	let remDetails = $state('');
 
-	function openCustomReminder(e: SubmitEvent) {
+	let remMissing = $state('');
+	let remOpenedUrl = $state('');
+
+	async function openCustomReminder(e: SubmitEvent) {
 		e.preventDefault();
 		const t = remTitle.trim();
-		if (!t) return;
+		if (!t) {
+			// בלי כפתור אפור ושקט ובלי בועת `required` (שבדפדפני-פנים לא מוצגת): אומרים מה חסר, ליד הכפתור
+			remMissing = 'כתבו כותרת לתזכורת, ואז לחצו על "שמור תזכורת ביומן גוגל".';
+			await tick();
+			showFeedback('rem-feedback', document.getElementById('cal-title') as HTMLInputElement | null);
+			return;
+		}
+		remMissing = '';
+		// תאריך/שעה שנמחקו בשדה חוזרים לברירת המחדל (היום, 10:00) במקום ליצור אירוע שבור
 		const cleanDate = (remDate || today).replace(/-/g, '');
-		const cleanTime = (remTime || '10:00').replace(':', '') + '00';
-		const start = `${cleanDate}T${cleanTime}`;
-		// ברירת מחדל: חצי שעה
-		const endHour = String(Number(remTime.split(':')[0]) + 1).padStart(2, '0');
-		const end = `${cleanDate}T${endHour}${remTime.split(':')[1] || '00'}00`;
+		const time = /^\d{2}:\d{2}$/.test(remTime) ? remTime : '10:00';
+		const start = `${cleanDate}T${time.replace(':', '')}00`;
+		// משך ברירת מחדל: שעה (לא חוצים חצות — "24:00" היה אירוע לא תקין)
+		const [hh, mm] = time.split(':').map(Number);
+		const endMin = Math.min(hh * 60 + mm + 60, 23 * 60 + 59);
+		const end = `${cleanDate}T${String(Math.floor(endMin / 60)).padStart(2, '0')}${String(endMin % 60).padStart(2, '0')}00`;
 
 		const text = encodeURIComponent(t);
 		const details = encodeURIComponent(remDetails.trim());
 		const url = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${text}&details=${details}&dates=${start}/${end}`;
 		window.open(url, '_blank', 'noopener,noreferrer');
+		// דפדפן-פנים (וואטסאפ/טלגרם) או חוסם חלונות קופצים לא פותחים את הלשונית — קישור גלוי כגיבוי
+		remOpenedUrl = url;
 		remTitle = '';
 		remDetails = '';
 	}
@@ -203,6 +219,7 @@
 		<!-- כרטיס יצירת תזכורת מהירה ליומן -->
 		<form
 			onsubmit={openCustomReminder}
+			novalidate
 			class="flex flex-col justify-between rounded-2xl border border-white/10 bg-[#161e30] p-4 shadow-sm"
 		>
 			<div>
@@ -219,7 +236,7 @@
 						<input
 							id="cal-title"
 							bind:value={remTitle}
-							required
+							oninput={() => remMissing && (remMissing = '')}
 							placeholder="מה התזכורת? (לדוגמה: לבדוק הצעת מחיר / שיחה עם רכז)"
 							class="w-full rounded-xl border border-white/10 bg-[#0b1220] px-3 py-2 text-sm text-white placeholder:text-gray-500 focus:border-purple-500 focus:outline-none"
 						/>
@@ -258,10 +275,16 @@
 				</div>
 			</div>
 
+			<FormAlert id="rem-feedback" message={remMissing} class="mt-3" />
+			{#if remOpenedUrl}
+				<p class="mt-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-xs text-emerald-200">
+					✓ יומן גוגל נפתח בלשונית חדשה. לא נפתח?
+					<a href={remOpenedUrl} target="_blank" rel="noopener noreferrer" class="font-bold underline">לחצו כאן לפתיחה</a>
+				</p>
+			{/if}
 			<button
 				type="submit"
-				disabled={!remTitle.trim()}
-				class="mt-4 flex items-center justify-center gap-1.5 rounded-xl bg-purple-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-purple-500 disabled:opacity-40 cursor-pointer"
+				class="mt-4 flex items-center justify-center gap-1.5 rounded-xl bg-purple-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-purple-500 cursor-pointer"
 			>
 				<span>📅</span>
 				<span>שמור תזכורת ביומן גוגל</span>

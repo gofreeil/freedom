@@ -1,6 +1,9 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { enhance } from '$app/forms';
+	import type { SubmitFunction } from '@sveltejs/kit';
+	import FormAlert from '$lib/components/FormAlert.svelte';
+	import { NETWORK_MSG, flashEl, showFeedback } from '$lib/forms';
 	import { PARTIES, PARTY_TITLE, PLATFORM_NAME, contractBlocks, otherParty, CONTRACT_LIMITS, type Party } from '$lib/contractShared';
 	import type { ActionData, PageData } from './$types';
 
@@ -23,6 +26,8 @@
 	let draftNote = $state(untrack(() => failedDraft?.note ?? ''));
 	let showAllDiff = $state(false);
 	let busy = $state(false);
+	/** משוב ליד הכפתור שנלחץ: איזה טופס, ומה קרה (חסר אישור / שגיאת שרת / רשת) */
+	let fb = $state<{ form: string; text: string } | null>(null);
 
 	function startEdit() {
 		draftText = cur.text;
@@ -30,14 +35,43 @@
 		editing = true;
 	}
 
-	const submit = () => {
-		busy = true;
-		return async ({ result, update }: { result: { type: string }; update: () => Promise<void> }) => {
-			await update();
-			busy = false;
-			if (result.type === 'success') editing = false;
-		};
+	const warn = async (name: string, text: string) => {
+		fb = { form: name, text };
+		await tick();
+		showFeedback(`contract-fb-${name}`);
 	};
+
+	// novalidate + בדיקה שלנו: בדפדפן-פנים של וואטסאפ/טלגרם בועת ה-required של תיבת האישור לא
+	// מוצגת, והחתימה נראית "תקועה". כאן התיבה מהבהבת והמשוב יושב מתחת לכפתור. כשל רשת
+	// (result.type === 'error') לא מרנדר דף שגיאה על הטופס — הנוסח שהוקלד נשאר.
+	const submit =
+		(name: string): SubmitFunction =>
+		({ formElement, cancel }) => {
+			const agree = formElement.querySelector<HTMLInputElement>('input[name="agree"]');
+			if (agree && !agree.checked) {
+				cancel();
+				fb = { form: name, text: 'כדי לחתום צריך לסמן קודם את תיבת האישור.' };
+				flashEl(agree.closest('label') ?? agree);
+				return;
+			}
+			fb = null;
+			busy = true;
+			return async ({ result, update }) => {
+				try {
+					if (result.type === 'error') {
+						await warn(name, NETWORK_MSG);
+						return;
+					}
+					await update();
+					if (result.type === 'success') editing = false;
+					else if (result.type === 'failure') {
+						await warn(name, (result.data as { error?: string } | undefined)?.error || 'הפעולה לא נשמרה — נסו שוב.');
+					}
+				} finally {
+					busy = false;
+				}
+			};
+		};
 
 	const when = (iso: string) => {
 		const d = new Date(iso);
@@ -65,6 +99,12 @@
 	</label>
 {/snippet}
 
+{#snippet feedback(name: string)}
+	{#if fb?.form === name}
+		<FormAlert id="contract-fb-{name}" class="w-full" message={fb.text} />
+	{/if}
+{/snippet}
+
 <div class="mx-auto max-w-3xl px-4 pb-12 pt-4" dir="rtl">
 	<div class="mb-2 flex flex-wrap items-center gap-2">
 		<h1 class="text-xl font-black text-white">📜 הסכם · {data.site.name}</h1>
@@ -75,7 +115,7 @@
 		<a href="/contracts" class="mr-auto text-xs font-bold text-pink-300 underline">כל ההסכמים</a>
 	</div>
 
-	{#if formError}
+	{#if formError && !fb}
 		<p class="mb-2 rounded-lg border border-red-400/40 bg-red-500/10 px-2.5 py-1.5 text-xs font-bold text-red-300" role="alert">{formError}</p>
 	{/if}
 
@@ -88,9 +128,10 @@
 				{#if s}
 					<div class="text-xs text-emerald-300">✍️ נחתם {when(s.at)} <span class="text-gray-400">({s.name})</span></div>
 				{:else if p === me}
-					<form method="POST" action="?/sign" use:enhance={submit} class="mt-1 flex flex-wrap items-center gap-2">
+					<form method="POST" action="?/sign" novalidate use:enhance={submit('sign')} class="mt-1 flex flex-wrap items-center gap-2">
 						{@render agree('קראתי את ההסכם ואני חותם/ת עליו')}
 						<button class={btnMain} disabled={busy}>✍️ חתימה</button>
+						{@render feedback('sign')}
 					</form>
 				{:else if p === 'site' && !data.site.hasAdminEmail}
 					<div class="text-xs text-amber-300">⚠️ למינוי של האתר אין אימייל, ולכן מנהל האתר עוד לא יכול להיכנס ולחתום</div>
@@ -125,26 +166,28 @@
 			<div class="mt-1.5 flex flex-wrap items-center gap-2">
 				{#if mineSigned}
 					<span class="text-xs text-gray-200">חתמת. ממתין לחתימת {nameOf(other)}.</span>
-					<form method="POST" action="?/drop" use:enhance={submit} class="mr-auto">
+					<form method="POST" action="?/drop" novalidate use:enhance={submit('drop')} class="mr-auto">
 						<button class={btnGhost} disabled={busy}>ביטול ההצעה</button>
 					</form>
 				{:else}
-					<form method="POST" action="?/approve" use:enhance={submit} class="flex flex-wrap items-center gap-2">
+					<form method="POST" action="?/approve" novalidate use:enhance={submit('approve')} class="flex flex-wrap items-center gap-2">
 						<input type="hidden" name="at" value={prop.at} />
 						{@render agree('קראתי את השינוי ואני חותם/ת עליו')}
 						<button class={btnMain} disabled={busy}>✍️ חתימה ואישור</button>
+						{@render feedback('approve')}
 					</form>
-					<form method="POST" action="?/drop" use:enhance={submit} class="mr-auto">
+					<form method="POST" action="?/drop" novalidate use:enhance={submit('drop')} class="mr-auto">
 						<button class={btnGhost} disabled={busy}>דחייה</button>
 					</form>
 				{/if}
 			</div>
+			{@render feedback('drop')}
 		</section>
 	{/if}
 
 	<!-- עריכה = הצעת נוסח חדש -->
 	{#if editing}
-		<form method="POST" action="?/propose" use:enhance={submit} class="mb-3 rounded-xl border border-pink-400/30 bg-pink-500/[0.06] p-2.5">
+		<form method="POST" action="?/propose" novalidate use:enhance={submit('propose')} class="mb-3 rounded-xl border border-pink-400/30 bg-pink-500/[0.06] p-2.5">
 			<h2 class="text-sm font-black text-white">✏️ עריכת ההסכם</h2>
 			<p class="text-[11px] text-gray-300">
 				{#if data.draft}הצד השני עוד לא חתם, ולכן התיקון נשמר מיד כנוסח ההסכם.{:else}השינוי נשלח לחתימת {nameOf(other)}, ויופיע בהסכם רק אחרי ששניכם חתמתם.{/if}
@@ -152,6 +195,11 @@
 			</p>
 			<textarea name="text" bind:value={draftText} required maxlength={CONTRACT_LIMITS.text} rows="16" dir="rtl"
 				class="mt-1.5 w-full rounded-lg border border-white/20 bg-black/20 p-2 text-sm leading-relaxed text-white" aria-label="נוסח ההסכם"></textarea>
+			{#if draftText.length > CONTRACT_LIMITS.text * 0.9}
+				<p class="mt-1 text-[11px] font-bold text-amber-300">
+					הנוסח ארוך: {draftText.length.toLocaleString('he-IL')} מתוך {CONTRACT_LIMITS.text.toLocaleString('he-IL')} תווים. מעבר לתקרה הדפדפן חותך טקסט שמודבק, ולכן כדאי לוודא שהסוף לא נעלם.
+				</p>
+			{/if}
 			<input name="note" bind:value={draftNote} maxlength={CONTRACT_LIMITS.note} placeholder="מה שיניתי ולמה (לא חובה)"
 				class="mt-1.5 w-full rounded-lg border border-white/20 bg-black/20 px-2 py-1.5 text-xs text-white" />
 			<div class="mt-1.5 flex flex-wrap items-center gap-2">
@@ -159,6 +207,7 @@
 				<button class={btnMain} disabled={busy}>{data.draft ? 'שמירת הנוסח' : 'שליחה לחתימת הצד השני'}</button>
 				<button type="button" class={btnGhost} onclick={() => (editing = false)}>ביטול</button>
 			</div>
+			{@render feedback('propose')}
 		</form>
 	{:else if !prop}
 		<div class="mb-2 flex justify-end">

@@ -14,6 +14,8 @@
 		type BoardReport,
 		type ReportCategory
 	} from '$lib/teamBoard';
+	import { flashEl, normalizeLink, showFeedback } from '$lib/forms';
+	import FormAlert from '$lib/components/FormAlert.svelte';
 	import type { TeamStore } from './teamStore.svelte';
 	import MemberAvatar from './MemberAvatar.svelte';
 
@@ -44,6 +46,7 @@
 	let taskId = $state('');
 	let details = $state(false);
 	let textEl: HTMLTextAreaElement | undefined = $state();
+	let feedback = $state('');
 
 	$effect(() => {
 		if (!presetTaskId) return;
@@ -75,18 +78,37 @@
 	function submit(e: SubmitEvent) {
 		e.preventDefault();
 		const body = text.trim();
-		if (body.length < 3) return;
+		if (body.length < 3) {
+			// בלי כפתור אפור ושקט (ובלי בועת הדפדפן, שבדפדפני-פנים לא מוצגת): אומרים מה חסר, ליד הכפתור
+			feedback = 'כתבו בכמה מילים מה עשיתם (לפחות 3 תווים), ואז לחצו על "פרסום לצוות".';
+			tick().then(() => showFeedback('report-feedback', textEl));
+			return;
+		}
+		feedback = '';
+		// קישור אופציונלי לא חוסם: דומיין חשוף מקבל https://, טקסט מודבק → ה-URL שבתוכו.
+		// אם אי אפשר להתאים — הדיווח נשלח בלעדיו, ואומרים את זה.
+		const rawLink = link.trim();
+		const fixedLink = normalizeLink(rawLink, 500);
+		const draft = { text, category, link, reach, taskId, details };
 		const ok = store.run(
 			{
 				type: 'report.add',
 				id: newId(),
 				category,
 				text: body,
-				link: link.trim(),
+				link: fixedLink,
 				reach: reach ?? 0,
 				taskId
 			},
-			'הדיווח פורסם לצוות 🙌'
+			rawLink && !fixedLink
+				? 'הדיווח פורסם לצוות — בלי הקישור (לא נראה כמו כתובת אינטרנט)'
+				: 'הדיווח פורסם לצוות 🙌',
+			true,
+			() => {
+				// השמירה נכשלה (רשת/שרת) — מחזירים לטופס מה שנכתב, אלא אם כבר התחילו לכתוב משהו חדש
+				if (text.trim()) return;
+				({ text, category, link, reach, taskId, details } = draft);
+			}
 		);
 		if (ok) {
 			text = '';
@@ -113,8 +135,15 @@
 	function reply(e: SubmitEvent, r: BoardReport) {
 		e.preventDefault();
 		const t = (replyDrafts[r.id] ?? '').trim();
-		if (!t) return;
-		if (store.run({ type: 'report.reply', reportId: r.id, id: newId(), text: t })) replyDrafts[r.id] = '';
+		if (!t) {
+			flashEl((e.currentTarget as HTMLFormElement).querySelector('input'));
+			return;
+		}
+		const draft = replyDrafts[r.id];
+		const ok = store.run({ type: 'report.reply', reportId: r.id, id: newId(), text: t }, '', true, () => {
+			if (!(replyDrafts[r.id] ?? '').trim()) replyDrafts[r.id] = draft;
+		});
+		if (ok) replyDrafts[r.id] = '';
 	}
 
 	const reactedBy = (ids: string[]) => ids.map((id) => store.member(id).name).join(', ');
@@ -131,7 +160,7 @@
 </script>
 
 <!-- ── כתיבת דיווח ── -->
-<form onsubmit={submit} class="mb-6 rounded-2xl border border-white/10 bg-[#161e30] p-3 sm:p-4">
+<form onsubmit={submit} novalidate class="mb-6 rounded-2xl border border-white/10 bg-[#161e30] p-3 sm:p-4">
 	{#if nudge}
 		<p class="mb-3 rounded-xl border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-[13px] text-amber-100">
 			👋 {myLast ? 'עבר שבוע מהדיווח האחרון שלך' : 'עוד לא שיתפת דיווח'} — ספר/י לצוות מה עשית לקידום התנועה. גם צעד קטן נחשב!
@@ -147,6 +176,7 @@
 				bind:value={text}
 				rows="3"
 				maxlength="3000"
+				oninput={() => feedback && (feedback = '')}
 				placeholder="מה עשית לקידום התנועה? פוסט, מפגש, שיחה עם שותף, שיפור באתר, מענה לגולשים…"
 				class="{FIELD} resize-y leading-relaxed"
 			></textarea>
@@ -189,11 +219,11 @@
 				</div>
 			{/if}
 
+			<FormAlert id="report-feedback" message={feedback} class="mt-3" />
 			<div class="mt-3 flex flex-wrap items-center gap-2">
 				<button
 					type="submit"
-					disabled={text.trim().length < 3}
-					class="rounded-xl bg-gradient-to-r from-amber-500 to-pink-600 px-5 py-2 text-sm font-black text-white transition hover:opacity-90 disabled:opacity-40"
+					class="rounded-xl bg-gradient-to-r from-amber-500 to-pink-600 px-5 py-2 text-sm font-black text-white transition hover:opacity-90"
 				>
 					📣 פרסום לצוות
 				</button>

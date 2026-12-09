@@ -54,6 +54,10 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 			? rawVia
 			: null;
 
+	// אימייל שהוקלד כבר בדף אחר (למשל "האימייל כבר רשום — התחברו" בהרשמה): ממלאים מראש, לא מקלידים שוב
+	const rawEmail = (url.searchParams.get('email') ?? '').trim().slice(0, 254);
+	const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail) ? rawEmail : '';
+
 	// כפתור Google/Facebook מוצג רק אם הספק באמת מוגדר (מפתחות ב-env)
-	return { supportWa: await fetchSupportWa(), redirectTo, error: url.searchParams.get('error') ?? null, oauth: oauthEnabled, ssoName, via, showSuperRoleSelect };
+	return { supportWa: await fetchSupportWa(), redirectTo, error: url.searchParams.get('error') ?? null, email, oauth: oauthEnabled, ssoName, via, showSuperRoleSelect };
 };

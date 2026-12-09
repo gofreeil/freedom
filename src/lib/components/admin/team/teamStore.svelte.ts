@@ -17,6 +17,7 @@ import {
 	type Member,
 	type TaskPatch
 } from '$lib/teamBoard';
+import { isNetworkError } from '$lib/forms';
 
 const POLL_MS = 30_000;
 const MAX_UNDO = 15;
@@ -156,7 +157,12 @@ export class TeamStore {
 			if (!this.loaded) this.#initSeen();
 			this.loaded = true;
 		} catch (e) {
-			if (!silent || !this.loaded) this.loadError = e instanceof Error ? e.message : 'שגיאה בטעינת הלוח';
+			if (!silent || !this.loaded)
+				this.loadError = isNetworkError(e)
+					? 'אין חיבור לשרת — לא הצלחנו לטעון את הלוח. בדקו את האינטרנט ורענו.'
+					: e instanceof Error
+						? e.message
+						: 'שגיאה בטעינת הלוח';
 		}
 	}
 
@@ -173,8 +179,12 @@ export class TeamStore {
 		};
 	}
 
-	/** מחיל פעולה מיד ושולח לשרת. מחזיר false אם הפעולה נדחתה מקומית. */
-	run(op: BoardOp, okMsg = '', recordUndo = true): boolean {
+	/**
+	 * מחיל פעולה מיד ושולח לשרת. מחזיר false אם הפעולה נדחתה מקומית.
+	 * onFail: נקרא כשהשמירה בשרת נכשלה (והלוח חזר לגרסת השרת) — כאן מחזירים לטופס את מה
+	 * שהמשתמש הקליד, כדי שתקלת רשת לא תמחק לו דיווח או משימה שכתב.
+	 */
+	run(op: BoardOp, okMsg = '', recordUndo = true, onFail?: () => void): boolean {
 		if (!this.me) return false;
 		const undoEntry = recordUndo ? buildUndoEntry(this.board, op) : null;
 		try {
@@ -205,7 +215,12 @@ export class TeamStore {
 				fresh = normalizeBoard(json.board);
 			} catch (e) {
 				failed = true;
-				this.flash('err', e instanceof Error ? e.message : 'השמירה נכשלה — נסו שוב');
+				const why = isNetworkError(e)
+					? 'אין חיבור לשרת — השינוי לא נשמר. נסו שוב בעוד רגע.'
+					: e instanceof Error && e.message
+						? e.message
+						: 'השמירה נכשלה — נסו שוב';
+				this.flash('err', onFail ? `${why}${/[.!?]$/.test(why) ? '' : '.'} מה שכתבתם הוחזר לטופס.` : why);
 			}
 			this.#pending--;
 			if (this.#pending === 0) {
@@ -213,6 +228,7 @@ export class TeamStore {
 				if (failed) await this.load(true);
 				else if (fresh) this.board = fresh;
 			}
+			if (failed) onFail?.();
 			if (!failed && okMsg && !undoEntry) this.flash('ok', okMsg);
 		});
 		return true;
@@ -271,7 +287,11 @@ export class TeamStore {
 			this.flash('err', json.error || 'שליחת הסמס נכשלה');
 			return { ok: false, error: json.error || 'שליחת הסמס נכשלה' };
 		} catch (e) {
-			const msg = e instanceof Error ? e.message : 'שגיאת תקשורת בשליחת הסמס';
+			const msg = isNetworkError(e)
+				? 'אין חיבור לשרת — הסמס לא נשלח. נסו שוב בעוד רגע.'
+				: e instanceof Error
+					? e.message
+					: 'שגיאת תקשורת בשליחת הסמס';
 			this.flash('err', msg);
 			return { ok: false, error: msg };
 		}
