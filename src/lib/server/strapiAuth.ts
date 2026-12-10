@@ -12,6 +12,8 @@ export interface StrapiUser {
 	displayName?: string;
 	firstname?: string;
 	lastname?: string;
+	/** הכינוי: השם שמוצג לאחרים בכל אתרי הרשת (נערך בפרופיל) */
+	nickname?: string | null;
 	/** תמונת הפרופיל: קישור (Google/Facebook) או data:image שהועלה ידנית בקהילה */
 	avatar_url?: string | null;
 }
@@ -211,4 +213,31 @@ export async function getOrCreateStrapiJwt(email: string | null | undefined, sta
 			return issueSsoJwtViaBackend(email);
 		}
 	}
+}
+
+export type NicknameResult =
+	| { ok: true; nickname: string; truncated: boolean }
+	| { ok: false; status: number; reason: string };
+
+/** שמירת הכינוי של המשתמש המחובר בשרת המשותף (רק השדה הזה). 5xx מקבל ניסיון חוזר אחד. */
+export async function saveNickname(jwt: string, nickname: string): Promise<NicknameResult> {
+	for (let attempt = 0; attempt < 2; attempt++) {
+		try {
+			const res = await fetch(STRAPI_URL + '/api/external-sso/my-nickname', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${jwt}` },
+				body: JSON.stringify({ nickname }),
+				signal: AbortSignal.timeout(10_000)
+			});
+			const body = (await res.json().catch(() => ({}))) as { nickname?: string; truncated?: boolean; reason?: string };
+			if (res.ok) return { ok: true, nickname: body.nickname ?? '', truncated: !!body.truncated };
+			console.warn('[nickname] save failed', res.status, body.reason ?? '', 'sent length:', nickname.length);
+			if (res.status < 500 || attempt === 1) return { ok: false, status: res.status, reason: body.reason ?? '' };
+		} catch (e) {
+			console.warn('[nickname] save error', e instanceof Error ? e.message : e, 'sent length:', nickname.length);
+			if (attempt === 1) return { ok: false, status: 0, reason: 'network' };
+		}
+		await new Promise((r) => setTimeout(r, 1500));
+	}
+	return { ok: false, status: 0, reason: 'network' };
 }

@@ -10,8 +10,46 @@
 	import SuccessesView from '$lib/components/successes/SuccessesView.svelte';
 	import ConferenceView from '$lib/components/admin/conference/ConferenceView.svelte';
 	import { pwa } from '$lib/pwa.svelte';
+	import { enhance } from '$app/forms';
 
-	let { data } = $props();
+	let { data, form } = $props();
+
+	// הכינוי: שני שלבים (ראו patterns/forgiving-forms.md, סעיף ו) כדי שהקלדה לא תימחק בעדכון ריאקטיבי
+	const NICK_MAX = 60;
+	const dbNick = $derived(data.user.nickname ?? '');
+	let nick = $derived(dbNick);
+	let nickSending = $state(false);
+	let nickMsg = $state<{ ok: boolean; text: string } | null>(null);
+	let nickBox = $state<HTMLElement | null>(null);
+
+	function nickEnhance() {
+		nickSending = true;
+		nickMsg = null;
+		return async ({ result, update }: { result: { type: string; data?: Record<string, unknown> }; update: (o?: { reset?: boolean }) => Promise<void> }) => {
+			try {
+				if (result.type === 'success') {
+					const saved = String(result.data?.nickSaved ?? '');
+					await update({ reset: false });
+					nick = saved;
+					nickMsg = {
+						ok: true,
+						text: !saved
+							? 'הכינוי נמחק. באתרים יוצג השם שלך.'
+							: result.data?.nickTruncated
+								? `הכינוי ארוך מ-${NICK_MAX} תווים, ולכן נשמר מקוצר: "${saved}".`
+								: 'נשמר. הכינוי יוצג בכל אתרי הרשת.'
+					};
+				} else if (result.type === 'failure') {
+					nickMsg = { ok: false, text: String(result.data?.nickError ?? 'השמירה נכשלה. נסו שוב.') };
+				} else {
+					nickMsg = { ok: false, text: 'אין חיבור לשרת כרגע. מה שכתבת נשאר בשדה; נסו לשמור שוב בעוד רגע.' };
+				}
+			} finally {
+				nickSending = false;
+				nickBox?.scrollIntoView({ block: 'nearest' });
+			}
+		};
+	}
 
 	type TabKey = 'admin' | 'coordinators' | 'budget' | 'tv' | 'protocols' | 'conference' | 'achievements' | 'successes';
 	let activeTab = $state<TabKey>(data.user.canManage ? 'admin' : (data.canVote ? 'budget' : 'conference'));
@@ -92,6 +130,48 @@
 				<span aria-hidden="true">🚪</span> התנתקות
 			</button>
 		</div>
+
+		<!-- הכינוי: השם שמוצג לאחרים בכל אתרי הרשת, נבחר פעם אחת כאן -->
+		<form
+			method="POST"
+			action="?/nickname"
+			novalidate
+			use:enhance={nickEnhance}
+			bind:this={nickBox}
+			class="flex flex-wrap items-center gap-2 border-b border-white/10 px-4 py-2.5 sm:px-5"
+		>
+			<label for="nickname" class="text-xs font-bold text-gray-300" title="השם שאנשים אחרים רואים לידך בכל אתרי יוצאים לחירות: רשימות משתתפים, תגובות וצ'אט. בוחרים פעם אחת כאן, והוא מתעדכן בכל האתרים. בלי אימייל ובלי מספר טלפון, כי הוא גלוי לכולם.">
+				כינוי <span class="font-normal text-gray-500">(השם שמוצג לאחרים באתרי הרשת)</span>
+			</label>
+			<input
+				id="nickname"
+				name="nickname"
+				type="text"
+				autocomplete="nickname"
+				maxlength={NICK_MAX}
+				bind:value={nick}
+				placeholder={data.user.name || 'למשל: דנה מירושלים'}
+				title="עד 60 תווים, אפשר בעברית. בלי אימייל ובלי מספר טלפון. שדה ריק = יוצג השם שלך."
+				class="min-w-0 flex-1 basis-40 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-sm text-white placeholder:text-gray-500 focus:border-purple-400/60 focus:outline-none"
+			/>
+			<button
+				type="submit"
+				disabled={nickSending || data.user.nickname === null}
+				title="שומר את הכינוי בחשבון שלך ביוצאים לחירות. מתעדכן בכל אתרי הרשת."
+				class="rounded-lg border border-purple-400/40 bg-purple-500/20 px-3 py-1.5 text-xs font-bold text-purple-100 transition hover:bg-purple-500/30 disabled:opacity-50 cursor-pointer"
+			>
+				{nickSending ? 'שומר…' : 'שמירה'}
+			</button>
+			{#if data.user.nickname === null}
+				<p class="w-full text-xs text-amber-300">לא הצלחנו לקרוא כרגע את החשבון מהשרת המשותף, ולכן אי אפשר לשנות כינוי. רעננו את הדף בעוד רגע; אם זה חוזר, התנתקו והתחברו שוב.</p>
+			{:else if nickMsg}
+				<p class="w-full text-xs {nickMsg.ok ? 'text-emerald-300' : 'text-rose-300'}" role="status">{nickMsg.text}</p>
+			{:else if form?.nickError}
+				<p class="w-full text-xs text-rose-300" role="status">{form.nickError}</p>
+			{:else if nick.length >= NICK_MAX - 10}
+				<p class="w-full text-xs text-gray-400">{nick.length}/{NICK_MAX} תווים</p>
+			{/if}
+		</form>
 
 		<!-- שורת לשוניות (כרטיסיות) למעבר תחת אותו דף -->
 		<div class="flex flex-wrap items-center gap-1.5 sm:gap-2 border-b border-white/10 bg-[#141c2f]/70 px-3 py-2 sm:px-5">
