@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import BudgetView from '$lib/components/budget/BudgetView.svelte';
 	import TeamWorkspace from '$lib/components/admin/team/TeamWorkspace.svelte';
+	import TeamChat from '$lib/components/admin/TeamChat.svelte';
 	import NetworkAdmins from '$lib/components/NetworkAdmins.svelte';
 	import NetworkAdminsEditor from '$lib/components/admin/NetworkAdminsEditor.svelte';
 	import TvView from '$lib/components/admin/tv/TvView.svelte';
@@ -269,6 +270,7 @@
 		<div class="p-2 sm:p-4">
 			{#if activeTab === 'admin' && data.user.canManage}
 				<div class="py-2">
+					<TeamChat />
 					<TeamWorkspace />
 				</div>
 			{:else if activeTab === 'coordinators' && data.user.canManage}
