@@ -217,7 +217,14 @@
 		</div>
 		<p class="sr-only">טוען את לוח הצוות…</p>
 	{:else if tab === 'tasks'}
-		<TaskBoard {store} onopen={openTask} />
+		<div class={openTaskId ? 'lg:grid lg:grid-cols-[minmax(0,1fr)_420px] lg:items-start lg:gap-4' : ''}>
+			<div class="min-w-0">
+				<TaskBoard {store} onopen={openTask} selectedTaskId={openTaskId} />
+			</div>
+			{#if openTaskId}
+				<TaskDrawer {store} taskId={openTaskId} inlineOnDesktop onclose={closeTask} onreport={reportOn} />
+			{/if}
+		</div>
 	{:else if tab === 'reports'}
 		<ReportsFeed {store} presetTaskId={presetReportTask} onpresetused={() => (presetReportTask = '')} onopentask={openTask} />
 	{:else if tab === 'overview' && isSuper}
@@ -231,7 +238,7 @@
 	{/if}
 </div>
 
-{#if openTaskId && store.loaded}
+{#if openTaskId && store.loaded && tab !== 'tasks'}
 	<TaskDrawer {store} taskId={openTaskId} onclose={closeTask} onreport={reportOn} />
 {/if}
 

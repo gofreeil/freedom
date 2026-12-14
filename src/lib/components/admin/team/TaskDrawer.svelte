@@ -29,11 +29,13 @@
 	let {
 		store,
 		taskId,
+		inlineOnDesktop = false,
 		onclose,
 		onreport
 	}: {
 		store: TeamStore;
 		taskId: string;
+		inlineOnDesktop?: boolean;
 		onclose: () => void;
 		onreport: (taskId: string) => void;
 	} = $props();
@@ -213,14 +215,18 @@
 <svelte:window onkeydown={onKey} />
 
 <div
-	class="fixed inset-0 z-[70] flex justify-end bg-black/60 backdrop-blur-[2px]"
+	class={inlineOnDesktop
+		? 'fixed inset-0 z-[70] flex justify-end bg-black/60 backdrop-blur-[2px] lg:static lg:inset-auto lg:z-auto lg:block lg:bg-transparent lg:backdrop-blur-none lg:sticky lg:top-4'
+		: 'fixed inset-0 z-[70] flex justify-end bg-black/60 backdrop-blur-[2px]'}
 	role="presentation"
 	onclick={(e) => e.target === e.currentTarget && onclose()}
 >
 	<div
-		class="flex h-full w-full flex-col border-white/10 bg-[#0b1220] shadow-2xl sm:max-w-xl sm:border-s"
+		class="flex h-full w-full flex-col border-white/10 bg-[#0b1220] shadow-2xl sm:max-w-xl sm:border-s {inlineOnDesktop
+			? 'lg:h-[calc(100vh-5rem)] lg:w-full lg:max-w-none lg:overflow-hidden lg:rounded-2xl lg:border lg:border-white/15 lg:shadow-xl'
+			: ''}"
 		role="dialog"
-		aria-modal="true"
+		aria-modal={!inlineOnDesktop}
 		aria-labelledby="task-title"
 		dir="rtl"
 	>
@@ -231,7 +237,7 @@
 			</div>
 		{:else}
 			<!-- ── כותרת עליונה ── -->
-			<div class="flex items-center gap-2 border-b border-white/10 px-4 py-3">
+			<div class="flex flex-wrap items-center gap-2 border-b border-white/10 px-4 py-2.5">
 				<span class="text-[12px] font-semibold text-gray-400">
 					{statusOf(task.status).icon} {statusOf(task.status).label}
 					{#if isOverdue(task, today)}<span class="ms-1 font-bold text-red-300">· באיחור</span>{/if}

@@ -21,7 +21,7 @@
 	import TaskCard from './TaskCard.svelte';
 	import MemberAvatar from './MemberAvatar.svelte';
 
-	let { store, onopen }: { store: TeamStore; onopen: (id: string) => void } = $props();
+	let { store, onopen, selectedTaskId = '' }: { store: TeamStore; onopen: (id: string) => void; selectedTaskId?: string } = $props();
 
 	const today = todayStr();
 	const DONE_RECENT_DAYS = 14;
@@ -430,6 +430,7 @@
 							ondragstart={onDragStart}
 							ondragend={onDragEnd}
 							dragging={dragId === task.id}
+							selected={task.id === selectedTaskId}
 							isLarge={col.id === 'todo'}
 						/>
 					{/each}
@@ -464,8 +465,24 @@
 			{@const site = task.siteId ? getSite(task.siteId) : undefined}
 			{@const overdue = isOverdue(task, today)}
 			{@const editable = !!store.me && canEditTask(task, store.me)}
-			<div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-white/5 bg-[#141c2f] px-3 py-2.5 last:border-b-0 hover:bg-[#1b2335]">
+			<div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-white/5 px-3 py-2.5 last:border-b-0 hover:bg-[#1b2335] {task.id === selectedTaskId ? 'bg-[#1a2540]' : 'bg-[#141c2f]'}">
 				{#if editable}
+					<button
+						type="button"
+						onclick={() =>
+							store.run({
+								type: 'task.update',
+								id: task.id,
+								patch: { status: task.status === 'done' ? 'todo' : 'done' }
+							})}
+						aria-label={task.status === 'done' ? 'החזרה ללביצוע' : 'סימון כהושלם'}
+						title={task.status === 'done' ? 'החזרה ללביצוע' : 'סימון כהושלם'}
+						class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[11px] font-black transition cursor-pointer {task.status === 'done'
+							? 'border-emerald-500 bg-emerald-500 text-white'
+							: 'border-white/25 text-transparent hover:border-emerald-400 hover:bg-emerald-500/20 hover:text-emerald-300'}"
+					>
+						✓
+					</button>
 					<label class="sr-only" for="st-{task.id}">סטטוס</label>
 					<select
 						id="st-{task.id}"
