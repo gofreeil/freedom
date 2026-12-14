@@ -29,13 +29,13 @@
 	let {
 		store,
 		taskId,
-		inlineOnDesktop = false,
+		embedded = false,
 		onclose,
 		onreport
 	}: {
 		store: TeamStore;
 		taskId: string;
-		inlineOnDesktop?: boolean;
+		embedded?: boolean;
 		onclose: () => void;
 		onreport: (taskId: string) => void;
 	} = $props();
@@ -214,64 +214,49 @@
 
 <svelte:window onkeydown={onKey} />
 
-<div
-	class={inlineOnDesktop
-		? 'fixed inset-0 z-[70] flex justify-end bg-black/60 backdrop-blur-[2px] lg:static lg:inset-auto lg:z-auto lg:block lg:bg-transparent lg:backdrop-blur-none lg:sticky lg:top-4'
-		: 'fixed inset-0 z-[70] flex justify-end bg-black/60 backdrop-blur-[2px]'}
-	role="presentation"
-	onclick={(e) => e.target === e.currentTarget && onclose()}
->
-	<div
-		class="flex h-full w-full flex-col border-white/10 bg-[#0b1220] shadow-2xl sm:max-w-xl sm:border-s {inlineOnDesktop
-			? 'lg:h-[calc(100vh-5rem)] lg:w-full lg:max-w-none lg:overflow-hidden lg:rounded-2xl lg:border lg:border-white/15 lg:shadow-xl'
-			: ''}"
-		role="dialog"
-		aria-modal={!inlineOnDesktop}
-		aria-labelledby="task-title"
-		dir="rtl"
-	>
-		{#if !task}
-			<div class="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-				<p class="text-gray-300">המשימה לא נמצאה — אולי נמחקה.</p>
-				<button type="button" onclick={onclose} class="rounded-lg border border-white/15 px-4 py-1.5 text-sm text-gray-200 hover:bg-[#272f3f]">סגירה</button>
+{#snippet drawerBody()}
+	{#if !task}
+		<div class="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+			<p class="text-gray-300">המשימה לא נמצאה — אולי נמחקה.</p>
+			<button type="button" onclick={onclose} class="rounded-lg border border-white/15 px-4 py-1.5 text-sm text-gray-200 hover:bg-[#272f3f]">סגירה</button>
+		</div>
+	{:else}
+		<!-- ── כותרת עליונה ── -->
+		<div class="flex flex-wrap items-center gap-2 border-b border-white/10 px-3.5 py-2.5">
+			<span class="text-[12px] font-semibold text-gray-400">
+				{statusOf(task.status).icon} {statusOf(task.status).label}
+				{#if isOverdue(task, today)}<span class="ms-1 font-bold text-red-300">· באיחור</span>{/if}
+			</span>
+			<div class="ms-auto flex flex-wrap items-center gap-1.5">
+				<button
+					type="button"
+					onclick={handleSmsReminder}
+					disabled={sendingSms}
+					class="rounded-lg border border-amber-500/35 bg-amber-500/15 px-2.5 py-1 text-[12px] font-bold text-amber-200 transition hover:bg-amber-500/25 disabled:opacity-50 cursor-pointer flex items-center gap-1"
+					title="קבלת סמס תזכורת לעצמי על משימה זו"
+				>
+					💬 {sendingSms ? 'שולח...' : 'סמס תזכורת'}
+				</button>
+				<a
+					href={googleCalUrl(task)}
+					target="_blank"
+					rel="noopener noreferrer"
+					class="rounded-lg border border-purple-500/35 bg-purple-500/15 px-2.5 py-1 text-[12px] font-bold text-purple-200 transition hover:bg-purple-500/25 flex items-center gap-1 cursor-pointer"
+					title="הוספת תזכורת ביומן גוגל על משימה זו"
+				>
+					📅 יומן גוגל
+				</a>
+				<button type="button" onclick={copyLink} class="rounded-lg px-2 py-1 text-[12px] text-gray-300 hover:bg-[#272f3f] cursor-pointer" title="העתקת קישור ישיר למשימה">
+					{copied ? '✓ הועתק' : '🔗 קישור'}
+				</button>
+				{#if deletable}
+					<button type="button" onclick={remove} class="rounded-lg px-2 py-1 text-[12px] text-red-300 hover:bg-red-500/10 cursor-pointer">🗑️ מחיקה</button>
+				{/if}
+				<button type="button" onclick={onclose} aria-label="סגירה" class="rounded-lg px-2 py-1 text-lg leading-none text-gray-300 hover:bg-[#272f3f] cursor-pointer">✕</button>
 			</div>
-		{:else}
-			<!-- ── כותרת עליונה ── -->
-			<div class="flex flex-wrap items-center gap-2 border-b border-white/10 px-4 py-2.5">
-				<span class="text-[12px] font-semibold text-gray-400">
-					{statusOf(task.status).icon} {statusOf(task.status).label}
-					{#if isOverdue(task, today)}<span class="ms-1 font-bold text-red-300">· באיחור</span>{/if}
-				</span>
-				<div class="ms-auto flex items-center gap-1.5">
-					<button
-						type="button"
-						onclick={handleSmsReminder}
-						disabled={sendingSms}
-						class="rounded-lg border border-amber-500/35 bg-amber-500/15 px-2.5 py-1 text-[12px] font-bold text-amber-200 transition hover:bg-amber-500/25 disabled:opacity-50 cursor-pointer flex items-center gap-1"
-						title="קבלת סמס תזכורת לעצמי על משימה זו"
-					>
-						💬 {sendingSms ? 'שולח...' : 'סמס תזכורת'}
-					</button>
-					<a
-						href={googleCalUrl(task)}
-						target="_blank"
-						rel="noopener noreferrer"
-						class="rounded-lg border border-purple-500/35 bg-purple-500/15 px-2.5 py-1 text-[12px] font-bold text-purple-200 transition hover:bg-purple-500/25 flex items-center gap-1 cursor-pointer"
-						title="הוספת תזכורת ביומן גוגל על משימה זו"
-					>
-						📅 יומן גוגל
-					</a>
-					<button type="button" onclick={copyLink} class="rounded-lg px-2 py-1 text-[12px] text-gray-300 hover:bg-[#272f3f] cursor-pointer" title="העתקת קישור ישיר למשימה">
-						{copied ? '✓ הועתק' : '🔗 קישור'}
-					</button>
-					{#if deletable}
-						<button type="button" onclick={remove} class="rounded-lg px-2 py-1 text-[12px] text-red-300 hover:bg-red-500/10 cursor-pointer">🗑️ מחיקה</button>
-					{/if}
-					<button type="button" onclick={onclose} aria-label="סגירה" class="rounded-lg px-2 py-1 text-lg leading-none text-gray-300 hover:bg-[#272f3f] cursor-pointer">✕</button>
-				</div>
-			</div>
+		</div>
 
-			<div bind:this={scroller} class="flex-1 overflow-y-auto px-4 py-4">
+		<div bind:this={scroller} class="{embedded ? 'max-h-[65vh]' : 'flex-1'} overflow-y-auto px-4 py-3.5">
 				<!-- כותרת המשימה -->
 				<label for="task-title" class="sr-only">כותרת</label>
 				<textarea
@@ -557,5 +542,31 @@
 				</button>
 			</form>
 		{/if}
+{/snippet}
+
+{#if embedded}
+	<div
+		class="mt-1.5 flex flex-col overflow-hidden rounded-xl border border-sky-400/40 bg-[#0b1220] shadow-xl"
+		role="region"
+		aria-labelledby="task-title"
+		dir="rtl"
+	>
+		{@render drawerBody()}
 	</div>
-</div>
+{:else}
+	<div
+		class="fixed inset-0 z-[70] flex justify-end bg-black/60 backdrop-blur-[2px]"
+		role="presentation"
+		onclick={(e) => e.target === e.currentTarget && onclose()}
+	>
+		<div
+			class="flex h-full w-full flex-col border-white/10 bg-[#0b1220] shadow-2xl sm:max-w-xl sm:border-s"
+			role="dialog"
+			aria-modal="true"
+			aria-labelledby="task-title"
+			dir="rtl"
+		>
+			{@render drawerBody()}
+		</div>
+	</div>
+{/if}

@@ -19,9 +19,22 @@
 	} from '$lib/teamBoard';
 	import type { TeamStore } from './teamStore.svelte';
 	import TaskCard from './TaskCard.svelte';
+	import TaskDrawer from './TaskDrawer.svelte';
 	import MemberAvatar from './MemberAvatar.svelte';
 
-	let { store, onopen, selectedTaskId = '' }: { store: TeamStore; onopen: (id: string) => void; selectedTaskId?: string } = $props();
+	let {
+		store,
+		onopen,
+		selectedTaskId = '',
+		onclose,
+		onreport
+	}: {
+		store: TeamStore;
+		onopen: (id: string) => void;
+		selectedTaskId?: string;
+		onclose: () => void;
+		onreport: (taskId: string) => void;
+	} = $props();
 
 	const today = todayStr();
 	const DONE_RECENT_DAYS = 14;
@@ -433,6 +446,9 @@
 							selected={task.id === selectedTaskId}
 							isLarge={col.id === 'todo'}
 						/>
+						{#if selectedTaskId === task.id}
+							<TaskDrawer {store} taskId={task.id} embedded {onclose} {onreport} />
+						{/if}
 					{/each}
 					{#if dropAt?.status === col.id && dropAt.beforeId === null}
 						<div class="h-1 rounded-full bg-sky-400" aria-hidden="true"></div>
@@ -529,6 +545,11 @@
 					</span>
 				</span>
 			</div>
+			{#if selectedTaskId === task.id}
+				<div class="border-b border-white/5 bg-[#0e1526] px-2 pb-2">
+					<TaskDrawer {store} taskId={task.id} embedded {onclose} {onreport} />
+				</div>
+			{/if}
 		{:else}
 			<p class="p-6 text-center text-sm text-gray-400">אין משימות תואמות</p>
 		{/each}

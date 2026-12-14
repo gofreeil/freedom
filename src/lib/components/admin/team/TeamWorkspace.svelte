@@ -77,7 +77,7 @@
 	}
 
 	function openTask(id: string) {
-		openTaskId = id;
+		openTaskId = openTaskId === id && tab === 'tasks' ? '' : id;
 		syncUrl();
 	}
 
@@ -217,14 +217,7 @@
 		</div>
 		<p class="sr-only">טוען את לוח הצוות…</p>
 	{:else if tab === 'tasks'}
-		<div class={openTaskId ? 'lg:grid lg:grid-cols-[minmax(0,1fr)_420px] lg:items-start lg:gap-4' : ''}>
-			<div class="min-w-0">
-				<TaskBoard {store} onopen={openTask} selectedTaskId={openTaskId} />
-			</div>
-			{#if openTaskId}
-				<TaskDrawer {store} taskId={openTaskId} inlineOnDesktop onclose={closeTask} onreport={reportOn} />
-			{/if}
-		</div>
+		<TaskBoard {store} onopen={openTask} selectedTaskId={openTaskId} onclose={closeTask} onreport={reportOn} />
 	{:else if tab === 'reports'}
 		<ReportsFeed {store} presetTaskId={presetReportTask} onpresetused={() => (presetReportTask = '')} onopentask={openTask} />
 	{:else if tab === 'overview' && isSuper}
