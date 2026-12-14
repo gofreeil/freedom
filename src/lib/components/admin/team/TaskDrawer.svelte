@@ -307,7 +307,7 @@
 				{/if}
 
 				<!-- מאפיינים -->
-				<div class="mt-4 grid grid-cols-2 gap-3">
+				<div class="mt-3 grid grid-cols-2 gap-2.5 {embedded ? 'sm:grid-cols-3' : ''}">
 					<div>
 						<label for="task-prio" class={LABEL}>עדיפות</label>
 						<select id="task-prio" disabled={!editable} value={task.priority} onchange={(e) => update({ priority: (e.currentTarget as HTMLSelectElement).value as BoardTask['priority'] })} class="{FIELD} mt-1">
@@ -332,7 +332,7 @@
 							{/if}
 						</div>
 					</div>
-					<div class="col-span-2">
+					<div class={embedded ? 'col-span-2 sm:col-span-1' : 'col-span-2'}>
 						<label for="task-site" class={LABEL}>אתר</label>
 						<select id="task-site" disabled={!editable} value={task.siteId} onchange={(e) => update({ siteId: (e.currentTarget as HTMLSelectElement).value })} class="{FIELD} mt-1">
 							<option value="">🌐 כלל הרשת</option>
@@ -406,6 +406,13 @@
 									{/if}
 									{#if m.phone && id !== store.me?.id}
 										<a
+											href="tel:{m.phone}"
+											class="rounded-lg border border-sky-500/30 bg-sky-500/10 px-2 py-1 text-[12px] font-bold text-sky-200 transition hover:bg-sky-500/20"
+											title="חיוג אל {m.name}"
+										>
+											📞 חיוג
+										</a>
+										<a
 											href={waLink(m.phone, waText(task, m.name))}
 											target="_blank"
 											rel="noopener noreferrer"
@@ -433,7 +440,7 @@
 						id="task-desc"
 						bind:value={description}
 						disabled={!editable}
-						rows="4"
+						rows={embedded ? 2 : 4}
 						maxlength="5000"
 						placeholder={editable ? 'פרטים, קישורים, הקשר — מה בדיוק צריך לקרות?' : ''}
 						onfocus={() => (editingDesc = true)}
