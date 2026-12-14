@@ -30,6 +30,11 @@
 	</div>
 	<p class="mb-3 text-xs text-gray-300">הסכם אחד לכל אתר, בינך לבין מנהל האתר. כל שינוי נכנס לתוקף רק בחתימת שני הצדדים.</p>
 
+	{#if !rows.length}
+		<p class="rounded-xl border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-xs text-amber-200">
+			אין הסכם שמחכה לחשבון שאתם מחוברים אליו. ההסכם נפתח למי שמונה לנהל אתר, לפי האימייל שבמינוי — התחברו עם אותו אימייל, או בקשו מבעל הרשת למנות אתכם.
+		</p>
+	{/if}
 	<div class="grid gap-2 sm:grid-cols-2">
 		{#each rows as r (r.id)}
 			<a

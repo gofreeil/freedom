@@ -22,7 +22,10 @@ export const load: PageServerLoad = async ({ locals, params, url, setHeaders }) 
 		console.error('[contracts] load failed:', e);
 		throw error(503, 'אחסון ההסכמים אינו זמין כרגע — נסו שוב בעוד כמה דקות');
 	}
-	if (!acc) throw error(403, 'הדף הזה פתוח לצדדים להסכם בלבד');
+	if (!acc) throw error(
+		403,
+		`ההסכם פתוח רק לשני הצדדים שלו. אתם מחוברים כ-${session.user.email}. מונית לנהל את האתר? התחברו עם האימייל שאיתו מונית, או בקשו מבעל הרשת לעדכן את האימייל במינוי.`
+	);
 
 	const { state, party, site } = acc;
 	const p = state.proposal;

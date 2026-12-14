@@ -301,9 +301,9 @@
 			busy = false;
 			if (result.type === 'success') {
 				// שדה אופציונלי שהשרת התאים/השמיט (טלפון, כתובת) — נשמר, והשורה אומרת מה השתנה
-				const data = result.data as { notice?: string; adapted?: Record<string, string> } | undefined;
+				const data = result.data as { notice?: string; info?: string; adapted?: Record<string, string> } | undefined;
 				if (data?.notice) status = { type: 'err', msg: `נשמר, אבל ${data.notice}` };
-				else flashOk(isRemove ? 'הוסר' : 'נשמר ✓');
+				else flashOk(data?.info ?? (isRemove ? 'הוסר' : 'נשמר ✓'));
 				// השרת התאים/השמיט שדה אופציונלי — השורה מציגה את הערך שנשמר, לא את מה שהוקלד
 				const ad = data?.adapted;
 				if (ad) {

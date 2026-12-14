@@ -12,6 +12,7 @@ import { STRAPI_URL } from './strapiAuth';
 import { viewingAsUser } from './viewAs';
 import { SITES, type FreedomSite, type SiteCategory } from '$lib/sitesData';
 import { displayAvatarUrl } from './avatarProxy';
+import { SITE_PREDEFINED_ROLES } from '$lib/networkRoles';
 
 export interface CustomSiteMeta {
 	/** שם התפקיד/אתר בעברית */
@@ -366,6 +367,74 @@ async function hasSiteAdminRole(email: string): Promise<boolean> {
 	} catch {
 		return false;
 	}
+}
+
+/** app_role של משתמש הרשת לפי אימייל; null = עוד לא נרשם; undefined = לא הצלחנו לבדוק */
+async function lookupAppRole(email: string): Promise<string | null | undefined> {
+	try {
+		const q = new URLSearchParams({
+			'filters[email][$eqi]': email,
+			'fields[0]': 'app_role',
+			'pagination[limit]': '1'
+		});
+		const res = await fetch(`${STRAPI_URL}/api/users?${q}`, {
+			headers: { Authorization: `Bearer ${process.env.STRAPI_TOKEN ?? ''}` },
+			signal: AbortSignal.timeout(8_000)
+		});
+		if (!res.ok) return undefined;
+		const rows = (await res.json()) as Array<{ app_role?: string | null }>;
+		return Array.isArray(rows) && rows[0] ? String(rows[0].app_role ?? '') : null;
+	} catch {
+		return undefined;
+	}
+}
+
+/**
+ * מינוי בפאנל הרשת → הרשאת ניהול גם באתר עצמו (app_role ב-Strapi המשותף, שאותו האתר בודק).
+ * לא דורסים תפקיד של אתר אחר ולא מסירים הרשאות אוטומטית — רק אומרים מה קרה ומה לעשות.
+ * info = קיבל הרשאה; problem = צריך פעולה.
+ */
+export async function syncAppRole(
+	jwt: string,
+	siteId: string,
+	prevEmail: string | undefined,
+	nextEmail: string | undefined
+): Promise<{ info?: string; problem?: string }> {
+	const role = SITE_PREDEFINED_ROLES[siteId]?.appRole;
+	if (!role || role === 'super_admin' || role === 'neighborhood_admin') return {};
+	const next = nextEmail?.trim().toLowerCase() ?? '';
+	const prev = prevEmail?.trim().toLowerCase() ?? '';
+	const problems: string[] = [];
+	let info: string | undefined;
+
+	if (next) {
+		const current = await lookupAppRole(next);
+		if (current === undefined) {
+			problems.push('לא הצלחנו לבדוק את ההרשאה באתר — שמרו שוב בעוד רגע');
+		} else if (current === null) {
+			problems.push(`${next} עוד לא נרשם ברשת ולכן אין לו ניהול באתר — שיירשם, ואז שמרו שוב`);
+		} else if (current === '' || current === 'user' || current === 'authenticated') {
+			const ok = await fetch(`${STRAPI_URL}/api/network-users/set-role`, {
+				method: 'POST',
+				headers: { Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json' },
+				body: JSON.stringify({ email: next, appRole: role }),
+				signal: AbortSignal.timeout(8_000)
+			})
+				.then((r) => r.ok)
+				.catch(() => false);
+			roleCache.delete(next);
+			if (ok) info = `נשמר ✓ ${next} קיבל גם הרשאת ניהול באתר`;
+			else problems.push('הרשאת הניהול באתר לא נשמרה — שמרו שוב');
+		} else if (current !== role) {
+			problems.push(`ל-${next} כבר יש תפקיד אחר (${current}), ולכן לא ניתנה הרשאת ניהול באתר הזה`);
+		}
+	}
+
+	if (prev && prev !== next && (await lookupAppRole(prev)) === role) {
+		problems.push(`${prev} עדיין עם הרשאת ניהול באתר — להסרה: מסך האדמינים שבאתר עצמו`);
+	}
+	if (problems.length) console.warn('[site-admins] role sync', siteId, problems.length);
+	return { info, problem: problems.join(' · ') || undefined };
 }
 
 /** נירמול טלפון ישראלי להשוואה (למשל 0549081004 או 972549081004 או 054-908-1004) */

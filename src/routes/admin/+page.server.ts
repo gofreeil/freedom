@@ -12,7 +12,8 @@ import {
 	buildManagedSiteRows,
 	isValidCustomSiteId,
 	SITE_META_PREFIX,
-	syncSiteMetaMirror
+	syncSiteMetaMirror,
+	syncAppRole
 } from '$lib/server/siteAdmins';
 import { gravatarUrl } from '$lib/server/gravatar';
 import { normalizeLink } from '$lib/forms';
@@ -331,11 +332,15 @@ export const actions: Actions = {
 			console.error('[admin] site-admins save failed', siteId, e);
 			return fail(502, { siteId, error: 'השמירה בשרת המשותף נכשלה — נסו שוב' });
 		}
+		// אותו מינוי נותן גם ניהול באתר עצמו
+		const sync = await syncAppRole(jwt, siteId, beforeAdmin?.adminEmail, adminEmailOut);
+		if (sync.problem) notes.push(sync.problem);
 		return {
 			siteId,
 			saved: true,
 			// שדה אופציונלי שלא נשמר / הותאם — השורה אומרת מה, ומציגה את הערך שנשמר
 			notice: notes.length ? notes.join(' · ') : undefined,
+			info: sync.info,
 			adapted,
 			historyEntry: {
 				kind: 'site',
@@ -366,9 +371,11 @@ export const actions: Actions = {
 			console.error('site-admins remove failed:', e);
 			return fail(502, { siteId, error: 'ההסרה בשרת המשותף נכשלה — נסו שוב' });
 		}
+		const sync = await syncAppRole(jwt, siteId, beforeAdmin?.adminEmail, undefined);
 		return {
 			siteId,
 			removed: true,
+			notice: sync.problem,
 			historyEntry: {
 				kind: 'site',
 				siteId,

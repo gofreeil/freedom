@@ -168,6 +168,8 @@ export function contractBlocks(text: string): ContractBlock[] {
 		if (clause) return { kind: 'clause', num: clause[1], text: clause[2] };
 		const heading = l.match(/^(\d+\.)\s+(.*)$/);
 		if (heading) return { kind: 'heading', num: heading[1], text: heading[2] };
+		const letter = l.match(/^([א-ת]['׳]?\.)\s+(.*)$/);
+		if (letter) return { kind: 'clause', num: letter[1], text: letter[2] };
 		return { kind: 'text', num: '', text: l };
 	});
 }
