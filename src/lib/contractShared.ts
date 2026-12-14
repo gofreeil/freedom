@@ -39,6 +39,8 @@ export interface Proposal {
 }
 
 export interface ContractState {
+	/** מי שהוזמן לחתום מצד האתר לפני שמונה לאדמין. גובר על אימייל המינוי. */
+	signer?: { email: string; name: string };
 	current: ContractVersion;
 	proposal: Proposal | null;
 	/** נוסחים קודמים, החדש ראשון */
@@ -83,6 +85,21 @@ export function signCurrent(state: ContractState, party: Party, sig: Signature):
 	};
 }
 
+/** הזמנת החותם מצד האתר לפי אימייל, בלי למנות אותו לאדמין. אימייל ריק = חזרה לאדמין המינוי. */
+export function setSigner(state: ContractState, rawEmail: unknown, rawName: unknown): Transition {
+	const typed = String(rawEmail ?? '').trim();
+	// מתוך טקסט מודבק ("שם <a@b.com>") נלקחת הכתובת עצמה
+	const email = typed.match(/[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[^\s@<>()",;:.]+/)?.[0]?.toLowerCase() ?? '';
+	if (typed && !email) return bad('לא זיהינו כתובת אימייל. כתבו כתובת כמו name@gmail.com');
+	const signed = state.current.signed.site;
+	if (signed && signed.email !== email) {
+		return bad('מנהל האתר כבר חתם על הנוסח, ולכן אי אפשר להחליף את החותם');
+	}
+	const name = String(rawName ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
+	const { signer: _old, ...rest } = state;
+	return { ok: true, state: email ? { ...rest, signer: { email, name } } : rest };
+}
+
 /** הצעת נוסח חדש. המציע חותם עליו בעצם ההצעה; הוא יופיע רק אחרי חתימת הצד השני. */
 export function propose(state: ContractState, party: Party, rawText: unknown, rawNote: unknown, sig: Signature): Transition {
 	if (state.proposal) return bad('כבר יש שינוי שממתין לחתימה — קודם מאשרים או מבטלים אותו');
@@ -114,6 +131,7 @@ export function signProposal(state: ContractState, party: Party, sig: Signature)
 	return {
 		ok: true,
 		state: {
+			...state,
 			proposal: null,
 			current: { n: state.current.n + 1, text: p.text, signed },
 			history: [{ ...state.current, replacedAt: sig.at }, ...state.history].slice(0, CONTRACT_LIMITS.history),

@@ -24,13 +24,18 @@ export const load: PageServerLoad = async ({ locals, params, url, setHeaders }) 
 	}
 	if (!acc) throw error(
 		403,
-		`ההסכם פתוח רק לשני הצדדים שלו. אתם מחוברים כ-${session.user.email}. מונית לנהל את האתר? התחברו עם האימייל שאיתו מונית, או בקשו מבעל הרשת לעדכן את האימייל במינוי.`
+		`ההסכם פתוח רק לשני הצדדים שלו. אתם מחוברים כ-${session.user.email}. קיבלתם קישור לחתימה? בקשו מבעל הרשת להזמין את האימייל הזה להסכם, או התחברו עם האימייל שהוזמן.`
 	);
 
 	const { state, party, site } = acc;
 	const p = state.proposal;
 	return {
 		party,
+		// רק לבעל הרשת: למי ההסכם פתוח מצד האתר
+		signer:
+			party === 'platform'
+				? { email: site.adminEmail, name: site.adminName, invited: !!state.signer }
+				: null,
 		site: { id: site.id, name: site.name, adminName: site.adminName, hasAdminEmail: !!site.adminEmail },
 		// טיוטה: מנהל האתר עוד לא חתם על כלום, ולכן תיקון של מנהל הפלטפורמה נשמר מיד
 		draft: party === 'platform' && isDraft(state),
@@ -72,5 +77,6 @@ export const actions: Actions = {
 	sign: act('sign'),
 	propose: act('propose'),
 	approve: act('approve'),
-	drop: act('drop')
+	drop: act('drop'),
+	signer: act('signer')
 };

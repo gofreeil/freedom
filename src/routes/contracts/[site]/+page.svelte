@@ -119,6 +119,24 @@
 		<p class="mb-2 rounded-lg border border-red-400/40 bg-red-500/10 px-2.5 py-1.5 text-xs font-bold text-red-300" role="alert">{formError}</p>
 	{/if}
 
+	<!-- בעל הרשת: מי מוזמן לחתום מצד האתר (בלי למנות אותו לאדמין) -->
+	{#if data.signer && !cur.signed.site}
+		<details class="mb-3 rounded-xl border border-white/15 bg-white/[0.04] p-2.5" open={!data.signer.email || fb?.form === 'signer'}>
+			<summary class="cursor-pointer text-xs font-bold text-gray-200">
+				👤 פתוח לחתימה עבור: {data.signer.email || 'עוד אף אחד'}{data.signer.invited ? ' (הוזמן)' : ''} · החלפה
+			</summary>
+			<form method="POST" action="?/signer" novalidate use:enhance={submit('signer')} class="mt-1.5 flex flex-wrap items-center gap-2">
+				<input name="email" type="email" inputmode="email" dir="ltr" maxlength="200" placeholder="אימייל של החותם" aria-label="אימייל של החותם"
+					class="min-w-0 flex-1 rounded-lg border border-white/20 bg-black/20 px-2 py-1.5 text-xs text-white" />
+				<input name="name" maxlength="80" placeholder="שם (לא חובה)" aria-label="שם החותם"
+					class="w-32 rounded-lg border border-white/20 bg-black/20 px-2 py-1.5 text-xs text-white" />
+				<button class={btnMain} disabled={busy} title="מי שתזמינו יוכל לקרוא את ההסכם ולחתום עליו, בלי לקבל הרשאות ניהול באתר">הזמנה לחתימה</button>
+				{@render feedback('signer')}
+			</form>
+			<p class="mt-1 text-[11px] text-gray-400">ההזמנה נותנת גישה להסכם בלבד. שמירה בלי אימייל מחזירה את אדמין המינוי.</p>
+		</details>
+	{/if}
+
 	<!-- חתימות על הנוסח התקף -->
 	<section class="mb-3 grid gap-2 sm:grid-cols-2">
 		{#each PARTIES as p (p)}

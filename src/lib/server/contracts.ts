@@ -24,6 +24,7 @@ import {
 	dropProposal,
 	initialState,
 	propose,
+	setSigner,
 	signCurrent,
 	signProposal,
 	type ContractState,
@@ -73,7 +74,9 @@ function parseState(raw: unknown): ContractState | null {
 	const cur = ef?.current;
 	if (!cur || typeof cur.text !== 'string' || !cur.text) return null;
 	const prop = ef.proposal;
+	const signerEmail = norm(ef.signer?.email);
 	return {
+		...(signerEmail ? { signer: { email: signerEmail, name: String(ef.signer.name ?? '') } } : {}),
 		current: { n: Number(cur.n) || 1, text: cur.text, signed: parseSigs(cur.signed) },
 		proposal:
 			prop && typeof prop.text === 'string' && (prop.by === 'platform' || prop.by === 'site')
@@ -133,6 +136,12 @@ function partyOf(email: string, site: ContractSite): Party | null {
 const stateFor = (site: ContractSite, raw: unknown): ContractState =>
 	parseState(raw) ?? initialState(contractTemplate(site.name, site.url, site.adminName));
 
+/** האתר כפי שההסכם רואה אותו: מי שהוזמן לחתום מחליף את אדמין המינוי (שלא יראה את ההסכם) */
+const withSigner = (site: ContractSite, raw: unknown): ContractSite => {
+	const signer = parseState(raw)?.signer;
+	return signer ? { ...site, adminEmail: signer.email, adminName: signer.name } : site;
+};
+
 export type ContractStatus = 'no_admin' | 'needs_me' | 'waiting' | 'signed';
 
 function statusOf(state: ContractState, party: Party, site: ContractSite): ContractStatus {
@@ -153,25 +162,28 @@ export interface ContractListRow {
 /** ההסכמים שהמשתמש צד להם: סופר-אדמין — כולם; מנהל אתר — של האתרים שלו. */
 export async function listContractsFor(email: string): Promise<ContractListRow[]> {
 	const sites = await contractSites();
-	const mine = sites.flatMap((site) => {
+	const { data } = await readStore();
+	const mine = sites.flatMap((s) => {
+		const site = withSigner(s, data[s.id]);
 		const party = partyOf(email, site);
 		return party ? [{ site, party }] : [];
 	});
-	if (!mine.length) return [];
-	const { data } = await readStore();
 	return mine.map(({ site, party }) => {
 		const state = stateFor(site, data[site.id]);
 		return { site, party, status: statusOf(state, party, site), version: state.current.n };
 	});
 }
 
-/** מהיר, לכפתור בפרופיל: האם יש למשתמש הסכם כלשהו (בלי לקרוא את האחסון) */
+/** לכפתור בפרופיל: האם יש למשתמש הסכם כלשהו (מינוי, או הזמנה לחתום) */
 export async function hasContracts(email: string): Promise<boolean> {
 	if (isSuperAdmin(email)) return true;
 	const e = norm(email);
 	if (!e) return false;
 	try {
-		return (await contractSites()).some((s) => s.adminEmail === e);
+		const sites = await contractSites();
+		if (sites.some((s) => s.adminEmail === e)) return true;
+		const { data } = await readStore();
+		return sites.some((s) => withSigner(s, data[s.id]).adminEmail === e);
 	} catch {
 		return false;
 	}
@@ -185,15 +197,16 @@ export interface ContractAccess {
 
 /** ההסכם של אתר כפי שהמשתמש רשאי לראות אותו; null = האתר לא קיים או שאינו צד להסכם */
 export async function getContract(email: string, siteId: string): Promise<ContractAccess | null> {
-	const site = (await contractSites()).find((s) => s.id === siteId);
-	if (!site) return null;
+	const found = (await contractSites()).find((s) => s.id === siteId);
+	if (!found) return null;
+	const { data } = await readStore();
+	const site = withSigner(found, data[found.id]);
 	const party = partyOf(email, site);
 	if (!party) return null;
-	const { data } = await readStore();
 	return { site, party, state: stateFor(site, data[site.id]) };
 }
 
-export type ContractAction = 'sign' | 'propose' | 'approve' | 'drop';
+export type ContractAction = 'sign' | 'propose' | 'approve' | 'drop' | 'signer';
 type Result = { ok: true } | { ok: false; status: number; message: string };
 
 export async function runContractAction(
@@ -202,15 +215,19 @@ export async function runContractAction(
 	action: ContractAction,
 	form: FormData
 ): Promise<Result> {
-	const site = (await contractSites()).find((s) => s.id === siteId);
-	const party = site ? partyOf(user.email, site) : null;
-	if (!site || !party) return { ok: false, status: 403, message: 'אין הרשאה' };
-	if (action !== 'drop' && form.get('agree') !== 'on') {
+	const found = (await contractSites()).find((s) => s.id === siteId);
+	if (!found) return { ok: false, status: 403, message: 'אין הרשאה' };
+	if (action !== 'drop' && action !== 'signer' && form.get('agree') !== 'on') {
 		return { ok: false, status: 400, message: 'יש לסמן את תיבת האישור כדי לחתום' };
 	}
 
 	for (let attempt = 0; attempt < 4; attempt++) {
 		const { data, rev } = await readStore();
+		const site = withSigner(found, data[found.id]);
+		const party = partyOf(user.email, site);
+		if (!party || (action === 'signer' && party !== 'platform')) {
+			return { ok: false, status: 403, message: 'אין הרשאה' };
+		}
 		const state = stateFor(site, data[site.id]);
 		const sig: Signature = {
 			email: norm(user.email),
@@ -219,7 +236,8 @@ export async function runContractAction(
 		};
 
 		let t: Transition;
-		if (action === 'sign') t = signCurrent(state, party, sig);
+		if (action === 'signer') t = setSigner(state, form.get('email'), form.get('name'));
+		else if (action === 'sign') t = signCurrent(state, party, sig);
 		else if (action === 'propose') t = propose(state, party, form.get('text'), form.get('note'), sig);
 		else if (action === 'approve') {
 			// חותמים על הנוסח שהוצג בפועל — אם הוחלף בינתיים, לא חותמים בעיוורון
@@ -237,6 +255,7 @@ export async function runContractAction(
 			action,
 			siteId: site.id,
 			rev,
+			hasSigner: !!t.state.signer,
 			textLen: t.state.current.text.length,
 			proposalLen: t.state.proposal?.text.length ?? 0,
 			bodyLen: body.length
