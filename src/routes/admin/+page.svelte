@@ -7,6 +7,7 @@
 	import NetworkAdmins from '$lib/components/NetworkAdmins.svelte';
 	import NetworkAdminsEditor from '$lib/components/admin/NetworkAdminsEditor.svelte';
 	import TeamWorkspace from '$lib/components/admin/team/TeamWorkspace.svelte';
+	import TeamChat from '$lib/components/admin/TeamChat.svelte';
 
 	let { data } = $props();
 </script>
@@ -17,6 +18,8 @@
 	<h1 class="mb-6 flex items-center gap-2.5 text-xl font-black text-white sm:text-2xl">
 		<span aria-hidden="true">🛡️</span> ניהול ומשימות
 	</h1>
+
+	<TeamChat />
 
 	<TeamWorkspace>
 		{#if data.panel}
