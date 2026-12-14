@@ -172,7 +172,7 @@
 {/if}
 
 <!-- ── לשוניות ── -->
-<div class="-mx-4 mb-5 overflow-x-auto px-4 [scrollbar-width:none]">
+<div class="-mx-3 mb-4 overflow-x-auto px-3 sm:-mx-4 sm:px-4 [scrollbar-width:none]">
 	<div class="flex min-w-max gap-1 border-b border-white/10" role="tablist" aria-label="אזורי ניהול">
 		{#each visibleTabs as t (t.id)}
 			<button
@@ -196,7 +196,7 @@
 	</div>
 </div>
 
-<div role="tabpanel" id="panel-{tab}" aria-labelledby="tab-{tab}">
+<div role="tabpanel" id="panel-{tab}" aria-labelledby="tab-{tab}" class="min-w-0 max-w-full overflow-x-hidden">
 	{#if tab === 'coordinators' && isSuper && children}
 		{@render children()}
 	{:else if store.loadError && !store.loaded}

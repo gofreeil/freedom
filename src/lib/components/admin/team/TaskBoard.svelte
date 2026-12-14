@@ -532,10 +532,10 @@
 							{@const unread = store.taskUnreadCount(task)}
 
 							<div
-								class="flex flex-wrap items-center gap-2 border-b border-white/5 px-3 py-2 transition last:border-b-0 hover:bg-[#1a233a] lg:grid lg:grid-cols-[minmax(0,1fr)_8.5rem_6.5rem_14rem_6.5rem_4.5rem] lg:items-center {task.id === selectedTaskId ? 'bg-[#1a2644]' : ''}"
+								class="flex flex-col gap-1.5 border-b border-white/5 px-2.5 py-2.5 transition last:border-b-0 hover:bg-[#1a233a] sm:px-3 lg:grid lg:grid-cols-[minmax(0,1fr)_8.5rem_6.5rem_14rem_6.5rem_4.5rem] lg:items-center lg:gap-2 lg:py-2 {task.id === selectedTaskId ? 'bg-[#1a2644]' : ''}"
 							>
-								<!-- וי + כותרת -->
-								<div class="flex min-w-0 flex-[1_1_16rem] items-center gap-2">
+								<!-- וי + כותרת (+ הערות בנייד) -->
+								<div class="flex min-w-0 items-center gap-2">
 									{#if editable}
 										<button
 											type="button"
@@ -570,113 +570,126 @@
 									{#if site}
 										<span class="hidden max-w-[7rem] shrink-0 truncate rounded border border-white/10 bg-[#1b2335] px-1.5 py-0.5 text-[10.5px] text-gray-300 sm:inline-block" title={site.name}>{site.name}</span>
 									{/if}
-								</div>
-
-								<!-- סטטוס -->
-								<div class="shrink-0">
-									{#if editable}
-										<label class="sr-only" for="st-{task.id}">סטטוס</label>
-										<select
-											id="st-{task.id}"
-											value={task.status}
-											onchange={(e) =>
-												store.run({
-													type: 'task.update',
-													id: task.id,
-													patch: { status: (e.currentTarget as HTMLSelectElement).value as TaskStatus }
-												})}
-											class="w-full rounded-lg border border-white/10 bg-[#0b1220] px-2 py-1 text-[12px] font-semibold text-gray-200 focus:border-sky-500 focus:outline-none cursor-pointer"
-										>
-											{#each STATUSES as s (s.id)}
-												<option value={s.id}>{s.icon} {s.label}</option>
-											{/each}
-										</select>
-									{:else}
-										<span class="text-[12px] text-gray-300">{st.icon} {st.label}</span>
-									{/if}
-								</div>
-
-								<!-- עדיפות -->
-								<div class="shrink-0">
-									{#if editable}
-										<label class="sr-only" for="pr-{task.id}">עדיפות</label>
-										<select
-											id="pr-{task.id}"
-											value={task.priority}
-											onchange={(e) =>
-												store.run({
-													type: 'task.update',
-													id: task.id,
-													patch: { priority: (e.currentTarget as HTMLSelectElement).value as BoardTask['priority'] }
-												})}
-											class="w-full rounded-lg border border-white/10 bg-[#0b1220] px-1.5 py-1 text-[12px] font-semibold text-gray-200 focus:border-sky-500 focus:outline-none cursor-pointer"
-										>
-											{#each PRIORITIES as p (p.id)}
-												<option value={p.id}>{p.icon} {p.label}</option>
-											{/each}
-										</select>
-									{:else}
-										<span class="rounded border px-1.5 py-0.5 text-[11px] font-bold {prio.cls}">{prio.label}</span>
-									{/if}
-								</div>
-
-								<!-- אחראי ותקשורת ישירה -->
-								<div class="flex min-w-0 items-center gap-1.5">
-									{#if task.assignees.length}
-										{@const first = store.member(task.assignees[0])}
-										<MemberAvatar member={first} cls="h-6 w-6 text-[10px]" />
-										<span class="min-w-0 truncate text-[12.5px] font-medium text-gray-200">
-											{first.name}{task.assignees.length > 1 ? ` +${task.assignees.length - 1}` : ''}
-										</span>
-										{@const contact = task.assignees.map((id) => store.member(id)).find((m) => m.id !== store.me?.id && (m.phone || m.email))}
-										{#if contact?.phone}
-											<a
-												href="tel:{contact.phone}"
-												title="חיוג אל {contact.name}"
-												class="ms-auto rounded-md border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 text-[11px] text-sky-300 hover:bg-sky-500/20"
-											>📞</a>
-											<a
-												href={waLink(contact.phone, `היי ${contact.name}, לגבי המשימה: ${task.title}`)}
-												target="_blank"
-												rel="noopener noreferrer"
-												title="וואטסאפ אל {contact.name}"
-												class="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[11px] text-emerald-300 hover:bg-emerald-500/20"
-											>📲</a>
-										{:else if contact?.email}
-											<a
-												href="mailto:{contact.email}?subject={encodeURIComponent('משימה: ' + task.title)}"
-												title="מייל אל {contact.name}"
-												class="ms-auto rounded-md border border-white/10 px-1.5 py-0.5 text-[11px] text-gray-300 hover:bg-[#272f3f]"
-											>📧</a>
-										{/if}
-									{:else}
-										<button
-											type="button"
-											onclick={() => onopen(task.id)}
-											class="text-[12px] text-gray-500 hover:text-sky-300 cursor-pointer"
-										>
-											ללא אחראי
-										</button>
-									{/if}
-								</div>
-
-								<!-- תאריך יעד -->
-								<div class="text-[12px] font-semibold {overdue ? 'text-red-300' : 'text-gray-400'}">
-									{task.due ? `📅 ${dueLabel(task.due, today)}` : '—'}
-								</div>
-
-								<!-- הערות / פתיחה -->
-								<div class="flex justify-center">
 									<button
 										type="button"
 										onclick={() => onopen(task.id)}
 										title="הערות ופרטים"
-										class="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[12px] font-bold transition cursor-pointer {task.id === selectedTaskId
+										class="inline-flex shrink-0 items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-bold transition cursor-pointer lg:hidden {task.id === selectedTaskId
 											? 'border-sky-400/60 bg-sky-500/20 text-sky-200'
-											: 'border-white/10 bg-[#0b1220] text-gray-300 hover:border-white/25 hover:text-white'}"
+											: 'border-white/10 bg-[#0b1220] text-gray-300'}"
 									>
 										💬 {commentCount || ''}
 									</button>
+								</div>
+
+								<!-- שורת פרטים משניים בנייד / תאי עמודות בדסקטופ -->
+								<div class="flex flex-wrap items-center gap-1.5 ps-7 lg:contents">
+									<!-- סטטוס -->
+									<div class="shrink-0">
+										{#if editable}
+											<label class="sr-only" for="st-{task.id}">סטטוס</label>
+											<select
+												id="st-{task.id}"
+												value={task.status}
+												onchange={(e) =>
+													store.run({
+														type: 'task.update',
+														id: task.id,
+														patch: { status: (e.currentTarget as HTMLSelectElement).value as TaskStatus }
+													})}
+												class="w-full rounded-lg border border-white/10 bg-[#0b1220] px-1.5 py-0.5 text-[11.5px] font-semibold text-gray-200 focus:border-sky-500 focus:outline-none cursor-pointer lg:px-2 lg:py-1 lg:text-[12px]"
+											>
+												{#each STATUSES as s (s.id)}
+													<option value={s.id}>{s.icon} {s.label}</option>
+												{/each}
+											</select>
+										{:else}
+											<span class="text-[12px] text-gray-300">{st.icon} {st.label}</span>
+										{/if}
+									</div>
+
+									<!-- עדיפות -->
+									<div class="shrink-0">
+										{#if editable}
+											<label class="sr-only" for="pr-{task.id}">עדיפות</label>
+											<select
+												id="pr-{task.id}"
+												value={task.priority}
+												onchange={(e) =>
+													store.run({
+														type: 'task.update',
+														id: task.id,
+														patch: { priority: (e.currentTarget as HTMLSelectElement).value as BoardTask['priority'] }
+													})}
+												class="w-full rounded-lg border border-white/10 bg-[#0b1220] px-1.5 py-0.5 text-[11.5px] font-semibold text-gray-200 focus:border-sky-500 focus:outline-none cursor-pointer lg:py-1 lg:text-[12px]"
+											>
+												{#each PRIORITIES as p (p.id)}
+													<option value={p.id}>{p.icon} {p.label}</option>
+												{/each}
+											</select>
+										{:else}
+											<span class="rounded border px-1.5 py-0.5 text-[11px] font-bold {prio.cls}">{prio.label}</span>
+										{/if}
+									</div>
+
+									<!-- אחראי ותקשורת ישירה -->
+									<div class="flex min-w-0 items-center gap-1.5">
+										{#if task.assignees.length}
+											{@const first = store.member(task.assignees[0])}
+											<MemberAvatar member={first} cls="h-5 w-5 text-[9px] lg:h-6 lg:w-6 lg:text-[10px]" />
+											<span class="min-w-0 max-w-[7rem] truncate text-[12px] font-medium text-gray-200 lg:max-w-none lg:text-[12.5px]">
+												{first.name}{task.assignees.length > 1 ? ` +${task.assignees.length - 1}` : ''}
+											</span>
+											{@const contact = task.assignees.map((id) => store.member(id)).find((m) => m.id !== store.me?.id && (m.phone || m.email))}
+											{#if contact?.phone}
+												<a
+													href="tel:{contact.phone}"
+													title="חיוג אל {contact.name}"
+													class="ms-auto rounded-md border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 text-[11px] text-sky-300 hover:bg-sky-500/20"
+												>📞</a>
+												<a
+													href={waLink(contact.phone, `היי ${contact.name}, לגבי המשימה: ${task.title}`)}
+													target="_blank"
+													rel="noopener noreferrer"
+													title="וואטסאפ אל {contact.name}"
+													class="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[11px] text-emerald-300 hover:bg-emerald-500/20"
+												>📲</a>
+											{:else if contact?.email}
+												<a
+													href="mailto:{contact.email}?subject={encodeURIComponent('משימה: ' + task.title)}"
+													title="מייל אל {contact.name}"
+													class="ms-auto rounded-md border border-white/10 px-1.5 py-0.5 text-[11px] text-gray-300 hover:bg-[#272f3f]"
+												>📧</a>
+											{/if}
+										{:else}
+											<button
+												type="button"
+												onclick={() => onopen(task.id)}
+												class="text-[12px] text-gray-500 hover:text-sky-300 cursor-pointer"
+											>
+												ללא אחראי
+											</button>
+										{/if}
+									</div>
+
+									<!-- תאריך יעד -->
+									<div class="text-[11.5px] font-semibold lg:text-[12px] {overdue ? 'text-red-300' : 'text-gray-400'}">
+										{task.due ? `📅 ${dueLabel(task.due, today)}` : '—'}
+									</div>
+
+									<!-- הערות / פתיחה בדסקטופ -->
+									<div class="hidden justify-center lg:flex">
+										<button
+											type="button"
+											onclick={() => onopen(task.id)}
+											title="הערות ופרטים"
+											class="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[12px] font-bold transition cursor-pointer {task.id === selectedTaskId
+												? 'border-sky-400/60 bg-sky-500/20 text-sky-200'
+												: 'border-white/10 bg-[#0b1220] text-gray-300 hover:border-white/25 hover:text-white'}"
+										>
+											💬 {commentCount || ''}
+										</button>
+									</div>
 								</div>
 							</div>
 
