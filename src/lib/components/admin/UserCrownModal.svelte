@@ -212,7 +212,68 @@
 				</div>
 			{/if}
 
-			<!-- בחירת משתמש אם עדיין לא נבחר -->
+			<!-- 1. בחירת אתר / תפקיד קודם -->
+			{#if !site || isCustomRole}
+				<div class="space-y-2">
+					<label for="select-site-role" class="block text-xs font-bold text-gray-300">
+						בחר תפקיד / אתר ברשת:
+					</label>
+					<select
+						id="select-site-role"
+						value={isCustomRole ? '__custom' : selectedSiteId}
+						onchange={(e) => onSiteChange((e.currentTarget as HTMLSelectElement).value)}
+						class="w-full rounded-xl border border-white/10 bg-[#1b2335] px-3 py-2 text-sm text-white focus:border-sky-500 focus:outline-none"
+					>
+						<optgroup label="אתרי הרשת">
+							{#each SITES as s (s.id)}
+								<option value={s.id}>{s.name} ({SITE_PREDEFINED_ROLES[s.id]?.roleTitle ?? s.id})</option>
+							{/each}
+						</optgroup>
+						<optgroup label="מותאם אישית">
+							<option value="__custom">✨ צור תפקיד חדש / מותאם אישית...</option>
+						</optgroup>
+					</select>
+				</div>
+			{/if}
+
+			{#if isCustomRole}
+				<div class="grid grid-cols-1 gap-2 sm:grid-cols-2 rounded-xl border border-purple-500/20 bg-purple-500/10 p-3">
+					<div>
+						<label for="custom-site-id" class="mb-1 block text-xs font-bold text-purple-200">מזהה תפקיד באנגלית (siteId):</label>
+						<input
+							id="custom-site-id"
+							bind:value={customSiteId}
+							placeholder="למשל: media_relations"
+							dir="ltr"
+							class="w-full rounded-lg border border-white/10 bg-[#1b2335] px-2.5 py-1.5 text-xs text-white"
+						/>
+					</div>
+					<div>
+						<label for="custom-site-name" class="mb-1 block text-xs font-bold text-purple-200">שם התפקיד / אתר:</label>
+						<input
+							id="custom-site-name"
+							bind:value={customSiteName}
+							placeholder="למשל: קשרי עיתונות ותקשורת"
+							class="w-full rounded-lg border border-white/10 bg-[#1b2335] px-2.5 py-1.5 text-xs text-white"
+						/>
+					</div>
+				</div>
+			{/if}
+
+			<!-- כותרת התפקיד / הגדרה חופשית -->
+			<div>
+				<label for="role-title-input" class="mb-1 block text-xs font-bold text-gray-300">
+					תואר / הגדרת תפקיד לתצוגה:
+				</label>
+				<input
+					id="role-title-input"
+					bind:value={roleTitle}
+					placeholder="למשל: רכז ראשי, מבקר המדינה האזרחי..."
+					class="w-full rounded-xl border border-white/10 bg-[#1b2335] px-3.5 py-2 text-sm text-white focus:border-sky-500 focus:outline-none"
+				/>
+			</div>
+
+			<!-- 2. בחירת משתמש (דמות) אם עדיין לא נבחר -->
 			{#if !selectedUser}
 				<div>
 					<label for="user-search-input" class="mb-1 block text-xs font-bold text-gray-300">
@@ -310,67 +371,6 @@
 					{/if}
 				</div>
 			{/if}
-
-			<!-- בחירת אתר / תפקיד (אם הגענו מרשימת המשתמשים או רוצים לשנות) -->
-			{#if !site || isCustomRole}
-				<div class="space-y-2">
-					<label for="select-site-role" class="block text-xs font-bold text-gray-300">
-						בחר תפקיד / אתר ברשת:
-					</label>
-					<select
-						id="select-site-role"
-						value={isCustomRole ? '__custom' : selectedSiteId}
-						onchange={(e) => onSiteChange((e.currentTarget as HTMLSelectElement).value)}
-						class="w-full rounded-xl border border-white/10 bg-[#1b2335] px-3 py-2 text-sm text-white focus:border-sky-500 focus:outline-none"
-					>
-						<optgroup label="אתרי הרשת">
-							{#each SITES as s (s.id)}
-								<option value={s.id}>{s.name} ({SITE_PREDEFINED_ROLES[s.id]?.roleTitle ?? s.id})</option>
-							{/each}
-						</optgroup>
-						<optgroup label="מותאם אישית">
-							<option value="__custom">✨ צור תפקיד חדש / מותאם אישית...</option>
-						</optgroup>
-					</select>
-				</div>
-			{/if}
-
-			{#if isCustomRole}
-				<div class="grid grid-cols-1 gap-2 sm:grid-cols-2 rounded-xl border border-purple-500/20 bg-purple-500/10 p-3">
-					<div>
-						<label for="custom-site-id" class="mb-1 block text-xs font-bold text-purple-200">מזהה תפקיד באנגלית (siteId):</label>
-						<input
-							id="custom-site-id"
-							bind:value={customSiteId}
-							placeholder="למשל: media_relations"
-							dir="ltr"
-							class="w-full rounded-lg border border-white/10 bg-[#1b2335] px-2.5 py-1.5 text-xs text-white"
-						/>
-					</div>
-					<div>
-						<label for="custom-site-name" class="mb-1 block text-xs font-bold text-purple-200">שם התפקיד / אתר:</label>
-						<input
-							id="custom-site-name"
-							bind:value={customSiteName}
-							placeholder="למשל: קשרי עיתונות ותקשורת"
-							class="w-full rounded-lg border border-white/10 bg-[#1b2335] px-2.5 py-1.5 text-xs text-white"
-						/>
-					</div>
-				</div>
-			{/if}
-
-			<!-- כותרת התפקיד / הגדרה חופשית -->
-			<div>
-				<label for="role-title-input" class="mb-1 block text-xs font-bold text-gray-300">
-					תואר / הגדרת תפקיד לתצוגה:
-				</label>
-				<input
-					id="role-title-input"
-					bind:value={roleTitle}
-					placeholder="למשל: רכז ראשי, מבקר המדינה האזרחי..."
-					class="w-full rounded-xl border border-white/10 bg-[#1b2335] px-3.5 py-2 text-sm text-white focus:border-sky-500 focus:outline-none"
-				/>
-			</div>
 
 			<!-- בחירת אופן המינוי: החלפה באודותינו או אדמין נוסף ללא דריסה -->
 			<div class="rounded-xl border border-white/10 bg-[#1b2335]/80 p-3 space-y-2">
