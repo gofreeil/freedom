@@ -5,15 +5,18 @@ import { sequence } from '@sveltejs/kit/hooks';
 import { json, type Handle } from '@sveltejs/kit';
 import {
 	LEGACY_VIEW_COOKIES,
+	READ_METHODS,
 	VIEW_AS_COOKIE,
 	VIEW_AS_ON_COOKIE,
 	installViewAsWriteGuard,
 	parseViewAs,
-	setViewAs
+	setViewAs,
+	type ViewAsMode
 } from '$lib/server/viewAs';
-import { displayName, resolveViewAsTarget, sessionFor } from '$lib/server/viewAsAuth';
+import { VIEW_AS_LABEL, mayViewAs, memberAccount, sessionFor } from '$lib/server/viewAsAuth';
+import { memberJwt } from '$lib/server/viewAsToken';
 
-// "התחבר כ…" (viewAs.ts): בזמן צפייה בשם אדם אחר שום בקשת כתיבה לא יוצאת מהשרת
+// "צפה כ…" (viewAs.ts): בזמן צפייה כגולש מחובר שום בקשת כתיבה לא יוצאת מהשרת
 installViewAsWriteGuard();
 
 // נתיבי סריקה של בוטים — לאתר SvelteKit אין אף קובץ כזה (מפעילים כאן רק אחרי בדיקת melecshop,
@@ -84,11 +87,12 @@ const authWrapped: Handle = async ({ event, resolve }) => {
  * רענון ולא רק יצירה: משווים את ערך העוגייה לטוקן שבסשן ומעדכנים בכל אי-התאמה,
  * כך שטוקן שהתרענן בסשן (jwt callback) מוחלף גם בעוגייה ולא נשאר שם מת.
  *
- * רץ *לפני* viewAsHandle, ולכן תמיד מול הסשן האמיתי: בזמן "התחבר כ…" העוגייה המשותפת נשארת
- * של המנהל/ת (שלא מתנתק/ת משאר הרשת), ולעולם לא נכתבת בשם האדם שבו צופים.
+ * בזמן "צפה כ…" (viewAs.ts) העוגייה המשותפת לא מתעדכנת בכלל: היא נשארת של המנהל/ת (שלא
+ * מתנתק/ת משאר הרשת), ולעולם לא נכתבת בשם "גולש לדוגמה".
  */
 const setSharedSsoCookie: Handle = async ({ event, resolve }) => {
 	const isProd = process.env.NODE_ENV === 'production';
+	if (parseViewAs(event.cookies.get(VIEW_AS_COOKIE))) return resolve(event);
 	try {
 		const session = await event.locals.auth();
 		const jwt = (session?.user as { strapiJwt?: string } | undefined)?.strapiJwt;
@@ -111,24 +115,22 @@ const setSharedSsoCookie: Handle = async ({ event, resolve }) => {
 	return resolve(event);
 };
 
-/** בקשות שמותרות גם בצפייה בשם אדם אחר: החלפה/חזרה, התנתקות והתחברות */
+/** בקשות שמותרות גם בזמן צפייה: החלפה/חזרה, התנתקות והתחברות */
 const VIEW_AS_OPEN_PATH = /^\/(?:api\/view-as|api\/logout|auth)(?:\/|$)/;
 /**
- * נתיבים שתמיד רצים עם הסשן האמיתי: גשר ה-SSO של הרשת (/sso) כותב את העוגייה המשותפת לאתרים
- * האחרים — היא חייבת להישאר של המנהל/ת, לעולם לא טוקן חדש בשם האדם שבו צופים.
+ * נתיבים שתמיד רצים עם הסשן האמיתי: גשר ה-SSO של הרשת (/sso) נותן לאתרים האחרים את הזהות של
+ * המנהל/ת עצמו/ה — לעולם לא טוקן בשם "גולש לדוגמה".
  */
 const REAL_SESSION_PATH = /^\/(?:sso|sso-adopt)(?:\/|$)/;
-const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
-/** תשובה לבקשת שינוי בזמן צפייה: הסבר ברור, בפורמט שהמסך ששלח אותה יודע להציג */
-function readOnlyResponse(request: Request, name: string): Response {
-	const message = `👁️ זו צפייה בשם ${name}, לקריאה בלבד: שום שינוי לא נשמר ושום דבר לא נשלח בשמו/ה. כדי לפעול בעצמך — "חזרה" בפס שבפינת המסך.`;
+/** הסבר בזמן צפייה (בקשת שינוי שנחסמה / צפייה שלא נפתחה), בפורמט שהמסך ששלח את הבקשה יודע להציג */
+function viewAsResponse(request: Request, message: string, status: number): Response {
 	// form action של SvelteKit (use:enhance / deserialize) — failure, כדי שהטופס יציג את ההודעה
 	// (error — רוב הטפסים באתר; nickError — שדה הכינוי בפרופיל)
 	if (request.headers.get('x-sveltekit-action') === 'true') {
 		return json({
 			type: 'failure',
-			status: 403,
+			status,
 			data: JSON.stringify([{ error: 1, message: 1, nickError: 1 }, message])
 		});
 	}
@@ -137,23 +139,32 @@ function readOnlyResponse(request: Request, name: string): Response {
 		const safe = message.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 		return new Response(
 			`<!doctype html><meta charset="utf-8"><body dir="rtl" style="font-family:sans-serif;padding:2em"><p>${safe}</p><p><a href="javascript:history.back()">← חזרה</a></p>`,
-			{ status: 403, headers: { 'content-type': 'text/html; charset=utf-8' } }
+			{ status, headers: { 'content-type': 'text/html; charset=utf-8' } }
 		);
 	}
-	return json({ success: false, ok: false, error: message, message }, { status: 403 });
+	return json({ success: false, ok: false, error: message, message }, { status });
 }
 
+/** תשובה לבקשת שינוי בזמן צפייה: הסבר ברור במקום שבו נלחץ הכפתור */
+const readOnlyResponse = (request: Request, mode: ViewAsMode) =>
+	viewAsResponse(
+		request,
+		`👁️ זו צפייה כ${VIEW_AS_LABEL[mode]}, לקריאה בלבד: שום שינוי לא נשמר ושום דבר לא נשלח. כדי לפעול בעצמך — "חזרה" בפס שבפינת המסך.`,
+		403
+	);
+
 /**
- * "התחבר כ…" (viewAs.ts): מחליפים את הסשן עצמו, ולכן כל דף ו-API רואים את האדם הנבחר בדיוק כמו
- * שהוא/היא — בלי קוד מיוחד בדפים. אורח = אין סשן. בשם אדם אחר — קריאה בלבד: בקשות שינוי נעצרות כאן.
- * העוגייה לבדה לא נותנת כלום: ההרשאה נבדקת בכל בקשה מול הסשן האמיתי (viewAsAuth.ts).
+ * "צפה כ…" (viewAs.ts): מחליפים את הסשן עצמו, ולכן כל דף ו-API רואים בדיוק חבר/ה רגיל/ה ("גולש
+ * לדוגמה") או מבקר/ת בלי סשן — בלי קוד מיוחד בדפים. לקריאה בלבד: בקשות שינוי נעצרות כאן.
+ * העוגייה לבדה לא נותנת כלום: ההרשאה נבדקת בכל בקשה מול הסשן האמיתי (viewAsAuth.ts); בלי הרשאה
+ * העוגיות נמחקות ורואים את התצוגה האמיתית.
  * כניסה ל-/login או ל-/auth/* מבטלת את מצב האורח (אחרת "התחברות" הייתה משאירה את המסך מנותק).
  */
 const viewAsHandle: Handle = async ({ event, resolve }) => {
 	const { cookies } = event;
 	for (const old of LEGACY_VIEW_COOKIES) if (cookies.get(old) !== undefined) cookies.delete(old, { path: '/' });
-	const choice = parseViewAs(cookies.get(VIEW_AS_COOKIE));
-	if (!choice) {
+	const mode = parseViewAs(cookies.get(VIEW_AS_COOKIE));
+	if (!mode) {
 		if (cookies.get(VIEW_AS_COOKIE) !== undefined || cookies.get(VIEW_AS_ON_COOKIE) !== undefined) setViewAs(cookies, null);
 		return resolve(event);
 	}
@@ -162,14 +173,8 @@ const viewAsHandle: Handle = async ({ event, resolve }) => {
 	event.locals.realAuth = realAuth;
 	const path = event.url.pathname;
 	if (REAL_SESSION_PATH.test(path)) return resolve(event);
-
-	if (choice.guest) {
-		if (path === '/login' || path.startsWith('/auth/')) {
-			setViewAs(cookies, null);
-			return resolve(event);
-		}
-		event.locals.auth = async () => null;
-		event.locals.viewAs = { guest: true, id: '', name: '', realEmail: '', realJwt: '' };
+	if (mode === 'guest' && (path === '/login' || path.startsWith('/login/') || path.startsWith('/auth/'))) {
+		setViewAs(cookies, null);
 		return resolve(event);
 	}
 
@@ -179,24 +184,38 @@ const viewAsHandle: Handle = async ({ event, resolve }) => {
 	} catch {
 		/* סשן לא קריא */
 	}
-	const target = await resolveViewAsTarget(real, choice.id).catch(() => null);
-	if (!real?.user || !target) {
+	if (!real?.user || !(await mayViewAs(real))) {
 		setViewAs(cookies, null);
 		return resolve(event);
 	}
-	const name = displayName(target);
-	event.locals.viewAs = {
-		guest: false,
-		id: String(target.id),
-		name,
-		realEmail: real.user.email ?? '',
-		realJwt: real.user.strapiJwt ?? ''
-	};
-	if (!READ_METHODS.has(event.request.method) && !VIEW_AS_OPEN_PATH.test(path)) {
-		console.info(`[view-as] read-only: blocked ${event.request.method} ${path}`);
-		return readOnlyResponse(event.request, name);
+
+	const isRead = READ_METHODS.has(event.request.method);
+	const member = mode === 'member' ? await memberAccount() : null;
+	// בלי החשבון המשותף או בלי טוקן הקריאה שלו — אין צפייה כגולש מחובר. לא נופלים בשקט לחשבון
+	// המנהל/ת: מסבירים, והעוגיות נמחקות (בטעינה הבאה — התצוגה האמיתית)
+	if (mode === 'member' && (!member || (isRead && !(await memberJwt(member))))) {
+		console.warn('[view-as] member view unavailable:', member ? 'read token' : 'account');
+		setViewAs(cookies, null);
+		// החלפה/חזרה והתנתקות — ממשיכות כרגיל עם הסשן האמיתי
+		if (VIEW_AS_OPEN_PATH.test(path)) return resolve(event);
+		const res = viewAsResponse(
+			event.request,
+			'👤 הצפייה כגולש מחובר בוטלה: החשבון "גולש לדוגמה" לא זמין כרגע בשרת המשותף. רעננו את הדף כדי לחזור לחשבון שלך, ונסו שוב בעוד רגע.',
+			503
+		);
+		// תשובה שלא עברה דרך resolve לא מקבלת את שינויי העוגיות — מוחקים כאן במפורש
+		for (const name of [VIEW_AS_COOKIE, VIEW_AS_ON_COOKIE]) {
+			res.headers.append('set-cookie', cookies.serialize(name, '', { path: '/', maxAge: 0 }));
+		}
+		return res;
 	}
-	const session = sessionFor(target, real.expires);
+
+	event.locals.viewAs = { mode, realEmail: real.user.email ?? '' };
+	if (!isRead && !VIEW_AS_OPEN_PATH.test(path)) {
+		console.info(`[view-as] read-only: blocked ${event.request.method} ${path}`);
+		return readOnlyResponse(event.request, mode);
+	}
+	const session = member ? sessionFor(member, real.expires) : null;
 	event.locals.auth = async () => session;
 	return resolve(event);
 };

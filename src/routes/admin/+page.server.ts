@@ -17,6 +17,7 @@ import {
 } from '$lib/server/siteAdmins';
 import { gravatarUrl } from '$lib/server/gravatar';
 import { normalizeLink } from '$lib/forms';
+import { sessionReadJwt } from '$lib/server/viewAsToken';
 import type { PageServerLoad, Actions } from './$types';
 
 // /admin — "ניהול הרשת": פתוח לסופר-אדמין ולאדמיני אתרי הרשת בלבד. לוח המשימות
@@ -97,7 +98,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		if (await isNetworkAdmin(session.user.email)) return { panel: null };
 		throw error(403, 'אזור הניהול פתוח לצוות הרשת בלבד (סופר-אדמין ואדמיני אתרים). אם מינו אותך לאחרונה — התנתקו והתחברו מחדש.');
 	}
-	const jwt = (session.user as { strapiJwt?: string }).strapiJwt ?? '';
+	const jwt = await sessionReadJwt(session);
 	// טבלת הרכזים יושבת ב-Strapi המשותף ונקראת רק עם JWT של סופר-אדמין
 	if (!jwt) {
 		return {

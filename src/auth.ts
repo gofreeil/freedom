@@ -173,7 +173,7 @@ export const { handle, signIn, signOut } = !AUTH_SECRET
 					}
 					// "חיבור תפקיד" (role-login) הוסר: הוא נתן סשן של סופר-אדמין בלי שום אימות. סשנים
 					// שנוצרו בו נמחקים כאן (null = Auth.js מוחק את העוגייה), וחוזרים להתחברות רגילה.
-					// "התחבר כ…" האמיתי: lib/server/viewAs.ts
+					// "צפה כ…" האמיתי (גולש מחובר / אורח): lib/server/viewAs.ts
 					if (token.provider === 'role-login') {
 						return null;
 					}

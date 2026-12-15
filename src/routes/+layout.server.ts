@@ -3,7 +3,7 @@ import { isNetworkAdmin } from '$lib/server/siteAdmins';
 import type { LayoutServerLoad } from './$types';
 
 // חושף את הסשן (אם יש) לכל הדפים — כדי שההאדר יציג מצב מחובר/כפתור התחברות.
-// "התחבר כ…" (viewAs.ts) מחליף את הסשן עצמו ב-hooks.server.ts, ולכן כאן רק קוראים אותו.
+// "צפה כ…" (viewAs.ts) מחליף את הסשן עצמו ב-hooks.server.ts, ולכן כאן רק קוראים אותו.
 export const load: LayoutServerLoad = async ({ locals }) => {
 	const session = await locals.auth();
 	if (!session?.user) return { user: null };

@@ -15,7 +15,7 @@ export const POST: RequestHandler = async ({ cookies, url }) => {
 	cookies.delete('gofreeil-auth', { path: '/', domain: '.gofreeil.com' });
 	cookies.delete('gofreeil-auth', { path: '/' });
 	markSignedOut(cookies, url);
-	// "התחבר כ…" נמשך עד ההתנתקות — אחרי כניסה מחדש רואים את התצוגה האמיתית
+	// "צפה כ…" נמשך עד ההתנתקות — אחרי כניסה מחדש רואים את התצוגה האמיתית
 	setViewAs(cookies, null);
 	return json({ ok: true });
 };

@@ -8,6 +8,7 @@ import { isSuperAdmin } from '$lib/server/superAdmin';
 import { STRAPI_URL } from '$lib/server/strapiAuth';
 import { setSiteAdmin, getSiteAdmins, normalizePhone, DEFAULT_SITE_AVATARS, type CustomSiteMeta, type SiteAdminsMap } from '$lib/server/siteAdmins';
 import { SITE_PREDEFINED_ROLES, type StrapiUserItem } from '$lib/networkRoles';
+import { sessionReadJwt } from '$lib/server/viewAsToken';
 import type { RequestHandler } from './$types';
 
 async function authorizeSuper(locals: App.Locals): Promise<{ email: string; jwt: string } | Response> {
@@ -16,7 +17,8 @@ async function authorizeSuper(locals: App.Locals): Promise<{ email: string; jwt:
 	if (!email || !isSuperAdmin(email)) {
 		return json({ error: 'אין הרשאה — סופר-אדמין בלבד' }, { status: 403 });
 	}
-	const jwt = (session!.user as { strapiJwt?: string })?.strapiJwt ?? '';
+	// בצפייה כגולש מחובר — טוקן הקריאה של "גולש לדוגמה", ורק לקריאה (viewAsToken.ts); אחרת ה-JWT מהסשן
+	const jwt = await sessionReadJwt(session);
 	if (!jwt) {
 		return json({ error: 'חסר טוקן Strapi — נא להתחבר מחדש' }, { status: 401 });
 	}

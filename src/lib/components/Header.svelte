@@ -18,36 +18,33 @@
     // תמונת פרופיל שלא נטענה → עיגול עם האות הראשונה
     let avatarBroken = $state(false);
 
-    // "התחבר כ…" למנהלי הרשת: הבחירה עצמה ב-ViewAsUser.svelte (הפס הצף), כאן רק קיצורים אליה.
-    // השרת מחליף את הסשן לאדם שנבחר (או לאורח) — ראו lib/server/viewAs.ts
-    function openViewAs() {
-        showProfileMenu = false;
-        // אחרי שהלחיצה/המגע הסתיימו, כדי שהתפריט לא ייסגר מיד בלחיצה שפתחה אותו
-        setTimeout(() => dispatchEvent(new Event('view-as:open')), 50);
-    }
-    let guestBusy = $state(false);
-    let guestError = $state('');
-    async function viewAsGuest() {
-        if (guestBusy) return;
-        guestBusy = true;
-        guestError = '';
+    // "צפה כ…" למנהלי האתר: גולש מחובר (החשבון המשותף "גולש לדוגמה") או אורח, לקריאה בלבד.
+    // השרת מחליף את הסשן עצמו (lib/server/viewAs.ts); הפס הצף עם "חזרה" — ViewAsUser.svelte
+    let viewBusy = $state(false);
+    let viewError = $state('');
+    async function viewAs(mode: 'member' | 'guest') {
+        if (viewBusy) return;
+        viewBusy = true;
+        viewError = '';
         try {
             const res = await fetch('/api/view-as', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ mode: 'guest' })
+                body: JSON.stringify({ mode })
             });
-            if (res.ok) {
-                // דף הבית: דף אישי היה שולח להתחברות, וכניסה להתחברות מבטלת את מצב האורח
-                location.href = '/';
+            const out = await res.json().catch(() => ({}));
+            if (res.ok && out?.success) {
+                // אורח — לדף הבית: דף אישי היה שולח להתחברות, וכניסה להתחברות מבטלת את מצב האורח
+                if (mode === 'guest') location.href = '/';
+                else location.reload();
                 return;
             }
-            guestError = 'לא הצלחנו לעבור לתצוגת אורח — רעננו ונסו שוב';
+            viewError = out?.message || 'לא הצלחנו להחליף תצוגה — רעננו ונסו שוב';
         } catch {
-            guestError = 'בעיית תקשורת — בדקו את החיבור ונסו שוב';
+            viewError = 'בעיית תקשורת — בדקו את החיבור ונסו שוב';
         }
-        guestBusy = false;
-        if (guestError && !showProfileMenu) alert(guestError);
+        viewBusy = false;
+        if (viewError && !showProfileMenu) alert(viewError);
     }
 
     let languages = [
@@ -284,23 +281,24 @@
                     <div class="flex gap-1 text-xs">
                         <button
                             type="button"
-                            onclick={openViewAs}
-                            class="flex flex-1 items-center justify-center gap-1.5 rounded px-2 py-1 font-medium text-gray-200 transition-colors hover:bg-white/10"
-                            title="לראות את האתר בדיוק כמו אדם אחר: מנהל/ת, רכז/ת שכונה או משתמש/ת. שום שינוי לא נשמר בשמו/ה"
+                            onclick={() => viewAs('member')}
+                            disabled={viewBusy}
+                            class="flex flex-1 items-center justify-center gap-1.5 rounded px-2 py-1 font-medium text-gray-200 transition-colors hover:bg-white/10 disabled:opacity-60"
+                            title='לראות את האתר כמו חבר/ה רגיל/ה שהתחבר/ה: חשבון "גולש לדוגמה" בלי תפקידים ובלי תוכן. שום שינוי לא נשמר. החזרה — בפס שבפינת המסך'
                         >
-                            <span aria-hidden="true">👥</span><span>התחבר כ…</span>
+                            <span aria-hidden="true">👤</span><span>צפה כגולש מחובר</span>
                         </button>
                         <button
                             type="button"
-                            onclick={viewAsGuest}
-                            disabled={guestBusy}
+                            onclick={() => viewAs('guest')}
+                            disabled={viewBusy}
                             class="flex flex-1 items-center justify-center gap-1.5 rounded px-2 py-1 font-medium text-gray-200 transition-colors hover:bg-white/10 disabled:opacity-60"
                             title="לראות את האתר כמו מבקר/ת שלא התחבר/ה. החזרה — בפס שבפינת המסך"
                         >
                             <span aria-hidden="true">👻</span><span>הכנס כאורח</span>
                         </button>
                     </div>
-                    {#if guestError}<p class="mt-1 text-[11px] font-bold text-rose-300" role="alert">{guestError}</p>{/if}
+                    {#if viewError}<p class="mt-1 text-[11px] font-bold text-rose-300" role="alert">{viewError}</p>{/if}
                 </div>
             {/if}
         {/if}
@@ -531,8 +529,8 @@
         : []}
     views={user?.canManage
         ? [
-              { icon: '👥', label: 'התחבר כ…', pick: openViewAs },
-              { icon: '👻', label: 'הכנס כאורח', pick: viewAsGuest }
+              { icon: '👤', label: 'צפה כגולש מחובר', pick: () => viewAs('member') },
+              { icon: '👻', label: 'הכנס כאורח', pick: () => viewAs('guest') }
           ]
         : []}
     viewsTitle="צפייה כמו אחרים (לקריאה בלבד):"

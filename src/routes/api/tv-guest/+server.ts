@@ -7,24 +7,28 @@
 // ============================================================
 import { json } from '@sveltejs/kit';
 import { STRAPI_URL } from '$lib/server/strapiAuth';
-import { BoardStorageError, readGuestSheet } from '$lib/server/teamBoard';
+import { sessionReadJwt } from '$lib/server/viewAsToken';
 import type { RequestHandler } from './$types';
 
 async function jwtOf(locals: App.Locals): Promise<string | null> {
-	const session = await locals.auth();
-	return (session?.user as { strapiJwt?: string } | undefined)?.strapiJwt || null;
+	// בצפייה כגולש מחובר — טוקן הקריאה של "גולש לדוגמה", כך שהטבלה ו"שלך" בדיוק כמו אצל חבר/ה רגיל/ה (viewAsToken.ts)
+	return (await sessionReadJwt(await locals.auth())) || null;
 }
 
 const NEED_LOGIN = () => json({ error: 'צריך להתחבר' }, { status: 401 });
 
 export const GET: RequestHandler = async ({ locals, setHeaders }) => {
-	const session = await locals.auth();
-	if (!session?.user) return NEED_LOGIN();
+	const jwt = await jwtOf(locals);
+	if (!jwt) return NEED_LOGIN();
 	setHeaders({ 'cache-control': 'no-store' });
 	try {
-		return json(await readGuestSheet(session));
-	} catch (e) {
-		if (e instanceof BoardStorageError) return json({ error: e.message }, { status: e.status });
+		const res = await fetch(`${STRAPI_URL}/api/network-board/guest`, {
+			headers: { Authorization: `Bearer ${jwt}` },
+			signal: AbortSignal.timeout(10_000)
+		});
+		if (!res.ok) return json({ error: `שגיאה בטעינה (${res.status})` }, { status: 502 });
+		return json(await res.json());
+	} catch {
 		return json({ error: 'תקלה בשרת — נסו שוב' }, { status: 502 });
 	}
 };

@@ -56,7 +56,7 @@
 <!-- מסך פתיחה אחרי הרשמה / התחברות — גלובלי, מופעל ע"י ?welcome ב-URL -->
 <WelcomeScreen userName={data.user?.name ?? ''} />
 <PwaInstallModal />
-<!-- "התחבר כ…" למנהלי הרשת: הפס הצף היחיד שאינו חלק מהאתר כפי שהאדם רואה אותו (בשם מי צופים, וחזרה) -->
+<!-- "צפה כ…" למנהלי האתר: הפס הצף היחיד שאינו חלק מהאתר כפי שחבר/ה רגיל/ה או מבקר/ת רואים אותו (איך צופים, וחזרה) -->
 <ViewAsUser admin={!!data.user?.canManage} uid={data.user?.id} />
 
 <span class="golden-frame golden-frame-left" aria-hidden="true"></span>

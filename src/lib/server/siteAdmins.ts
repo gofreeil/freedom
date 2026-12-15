@@ -465,7 +465,7 @@ export async function appointedInSiteAdminsMap(email: string, userDigits: string
  * המטמון הציבורי, לפי אימייל או טלפון), או שתפקידו ב-Strapi המשותף הוא אדמין של אתר (idx_admin וכו') —
  * מי שאדמין באתר אחד ברשת הוא חבר צוות הרשת גם באתר הראשי, בלי מינוי ידני נוסף.
  * משמש להצגת כפתור "ניהול הרשת", ללוח המשימות ולהצבעה. תקלה = לא אדמין.
- * ("התחבר כ…" מחליף את הסשן עצמו ב-hooks.server.ts, ולכן אין כאן שום מסכה.)
+ * ("צפה כ…" מחליף את הסשן עצמו ב-hooks.server.ts, ולכן אין כאן שום מסכה.)
  */
 export async function isNetworkAdmin(
 	email: string | null | undefined,

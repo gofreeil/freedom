@@ -8,7 +8,8 @@ import { json } from '@sveltejs/kit';
 import { isSuperAdmin } from '$lib/server/superAdmin';
 import { isNetworkAdmin, normalizePhone } from '$lib/server/siteAdmins';
 import { friendlyName } from '$lib/server/strapiAuth';
-import { readBoard, mutateBoard, teamRoster, teamReadJwt, BoardStorageError } from '$lib/server/teamBoard';
+import { readBoard, mutateBoard, teamRoster, BoardStorageError } from '$lib/server/teamBoard';
+import { sessionReadJwt } from '$lib/server/viewAsToken';
 import { BoardError, type Actor, type BoardOp, type BoardTask, type Member } from '$lib/teamBoard';
 import type { RequestHandler } from './$types';
 
@@ -21,8 +22,8 @@ async function authorize(locals: App.Locals): Promise<Auth> {
 	const isSuper = isSuperAdmin(email);
 	if (!isSuper && !(await isNetworkAdmin(email)))
 		return { error: json({ error: 'לוח הצוות פתוח לצוות הרשת בלבד' }, { status: 403 }) };
-	// בצפייה "התחבר כ…" — ה-JWT של המנהל/ת לקריאה בלבד; הסינון למטה לפי האדם שבסשן (teamBoard.ts)
-	const jwt = teamReadJwt(session);
+	// בצפייה כגולש מחובר — טוקן הקריאה של "גולש לדוגמה" (viewAsToken.ts); בבקשת שינוי אין טוקן כזה
+	const jwt = await sessionReadJwt(session);
 	if (!jwt)
 		return {
 			error: json(

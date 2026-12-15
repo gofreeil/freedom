@@ -1,6 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { saveNickname } from '$lib/server/strapiAuth';
-import { sessionStrapiMe } from '$lib/server/viewAsAuth';
+import { sessionReadJwt, sessionStrapiMe } from '$lib/server/viewAsToken';
 import { actions as adminActions } from '../admin/+page.server';
 import { isSuperAdmin } from '$lib/server/superAdmin';
 import { isNetworkAdmin, getSiteAdmins, type SiteAdminsMap, buildManagedSiteRows } from '$lib/server/siteAdmins';
@@ -25,7 +25,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 
 	let panel: Promise<{ order: string[]; sites: ReturnType<typeof siteRows>; error: string }> | null = null;
 	if (isSuper) {
-		const jwt = (session.user as { strapiJwt?: string }).strapiJwt ?? '';
+		const jwt = await sessionReadJwt(session);
 		if (jwt) {
 			panel = getSiteAdmins(jwt).then(
 				({ admins, order }) => ({

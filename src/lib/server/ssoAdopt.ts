@@ -39,7 +39,7 @@ export const ssoAutoAdopt: Handle = async ({ event, resolve }) => {
 		clearSharedCookie(cookies, url.hostname);
 		markSignedOut(cookies, url);
 		cookies.delete(TRIED_COOKIE, { path: '/' });
-		setViewAs(cookies, null); // "התחבר כ…" נגמר עם ההתנתקות
+		setViewAs(cookies, null); // "צפה כ…" נגמר עם ההתנתקות
 		return resolve(event);
 	}
 
@@ -51,7 +51,7 @@ export const ssoAutoAdopt: Handle = async ({ event, resolve }) => {
 	if (!cookies.get(SHARED_COOKIE) || cookies.get(TRIED_COOKIE)) return resolve(event);
 	// כבר יש סשן מקומי — אין מה לאמץ
 	if (SESSION_COOKIE.test(request.headers.get('cookie') ?? '')) return resolve(event);
-	// מנהל/ת ב"התחבר כ…" / "הכנס כאורח" (viewAs.ts) — העוגייה המשותפת היא שלו/ה, לא נוגעים
+	// מנהל/ת ב"צפה כגולש מחובר" / "הכנס כאורח" (viewAs.ts) — העוגייה המשותפת היא שלו/ה, לא נוגעים
 	if (cookies.get(VIEW_AS_COOKIE)) return resolve(event);
 
 	cookies.set(TRIED_COOKIE, '1', {

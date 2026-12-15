@@ -44,7 +44,10 @@
 	const totalEligible = 10;
 	let showVotersList = $state(false);
 
-	const VOTE_KEY = 'budget_alloc_vote_mock';
+	// ההצבעה (המוקאף) נשמרת במכשיר — מפתח לכל חשבון, כדי שב"צפה כגולש מחובר" לא תוצג ההצבעה של
+	// המנהל/ת. המפתח הישן בלי חשבון עובר פעם אחת לחשבון שמחובר באמת (לא בזמן צפייה)
+	const LEGACY_VOTE_KEY = 'budget_alloc_vote_mock';
+	const VOTE_KEY = `${LEGACY_VOTE_KEY}:${String((page.data as { user?: { id?: string } | null }).user?.id ?? '')}`;
 	let mine = $state<Ballot | null>(null);
 
 	const activeBallots = $derived(mine ? [...OTHER_VOTES, mine.alloc] : OTHER_VOTES);
@@ -84,6 +87,11 @@
 
 	onMount(() => {
 		try {
+			const legacy = localStorage.getItem(LEGACY_VOTE_KEY);
+			if (legacy !== null && !/(?:^|;\s*)view_as_on=/.test(document.cookie)) {
+				if (localStorage.getItem(VOTE_KEY) === null) localStorage.setItem(VOTE_KEY, legacy);
+				localStorage.removeItem(LEGACY_VOTE_KEY);
+			}
 			const saved = JSON.parse(localStorage.getItem(VOTE_KEY) ?? 'null');
 			const alloc = parseAllocation(saved?.alloc, IDS);
 			if (alloc) mine = { alloc, at: typeof saved.at === 'string' ? saved.at : '' };
