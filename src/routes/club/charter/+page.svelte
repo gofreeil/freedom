@@ -186,24 +186,23 @@
 			</ul>
 		</section>
 
-		<div class="grid divide-y divide-white/10 md:grid-cols-2 md:divide-x md:divide-y-0 md:divide-x-reverse">
-			<section aria-labelledby="sec-member">
-				<h2 id="sec-member" class="border-b border-white/10 bg-white/5 px-4 py-1.5 text-sm font-black text-amber-200 sm:text-base">
-					2. אני, כחבר/ה, מתחייב/ת
-				</h2>
-				<ul class="list-disc space-y-1 px-6 py-2 text-xs leading-snug text-gray-200 marker:text-amber-300/70 sm:text-sm">
-					{#each MEMBER_COMMITS as c}<li>{c}</li>{/each}
-				</ul>
-			</section>
-			<section aria-labelledby="sec-club">
-				<h2 id="sec-club" class="border-b border-white/10 bg-white/5 px-4 py-1.5 text-sm font-black text-amber-200 sm:text-base">
-					3. המועדון מתחייב
-				</h2>
-				<ul class="list-disc space-y-1 px-6 py-2 text-xs leading-snug text-gray-200 marker:text-amber-300/70 sm:text-sm">
-					{#each CLUB_COMMITS as c}<li>{c}</li>{/each}
-				</ul>
-			</section>
-		</div>
+		<section aria-labelledby="sec-member">
+			<h2 id="sec-member" class="border-b border-white/10 bg-white/5 px-4 py-1.5 text-sm font-black text-amber-200 sm:text-base">
+				2. אני, כחבר/ה, מתחייב/ת
+			</h2>
+			<ul class="list-disc space-y-0.5 px-6 py-1.5 text-xs leading-snug text-gray-200 marker:text-amber-300/70 sm:text-sm">
+				{#each MEMBER_COMMITS as c}<li>{c}</li>{/each}
+			</ul>
+		</section>
+
+		<section aria-labelledby="sec-club">
+			<h2 id="sec-club" class="border-b border-white/10 bg-white/5 px-4 py-1.5 text-sm font-black text-amber-200 sm:text-base">
+				3. המועדון מתחייב
+			</h2>
+			<ul class="list-disc space-y-0.5 px-6 py-1.5 text-xs leading-snug text-gray-200 marker:text-amber-300/70 sm:text-sm">
+				{#each CLUB_COMMITS as c}<li>{c}</li>{/each}
+			</ul>
+		</section>
 
 		<section aria-labelledby="sec-breach">
 			<h2 id="sec-breach" class="border-b border-white/10 bg-white/5 px-4 py-1.5 text-sm font-black text-amber-200 sm:text-base">
