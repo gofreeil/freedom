@@ -1,14 +1,16 @@
 import {
-	CHARTER_BREACH_TEXT,
-	CHARTER_PRINCIPLES,
+	CHARTER_AMENDMENT_NOTE,
 	CHARTER_SUBTITLE,
 	CHARTER_TITLE,
-	CLUB_COMMITS,
-	MEMBER_COMMITS
+	CLUB_COMPLEMENT_GROUPS,
+	ORIGINAL_CHARTER_CLAUSES,
+	ORIGINAL_CHARTER_INTRO
 } from '$lib/charterContent';
 
 export interface CharterEmailInput {
 	fullName: string;
+	idNumber: string;
+	birthDate: string;
 	email: string;
 	signedAtFormatted: string;
 	signaturePngBase64?: string;
@@ -30,20 +32,20 @@ function escapeHtml(text: string): string {
 }
 
 function buildCharterEmailHtml(input: CharterEmailInput, hasCidSignature: boolean): string {
-	const principlesRows = CHARTER_PRINCIPLES.map(
-		(p) => `
-			<tr>
-				<td style="padding:10px 12px;border-bottom:1px solid #e5e7eb;vertical-align:top;font-weight:700;color:#111827;width:160px;">
-					${escapeHtml(p.icon)} ${escapeHtml(p.title)}
-				</td>
-				<td style="padding:10px 12px;border-bottom:1px solid #e5e7eb;color:#374151;line-height:1.5;">
-					${escapeHtml(p.text)}
-				</td>
-			</tr>`
+	const originalClausesHtml = ORIGINAL_CHARTER_CLAUSES.map(
+		(clause, i) =>
+			`<p style="margin:0 0 10px;font-size:14px;line-height:1.6;color:#1f2937;"><strong>${i + 1}.</strong> ${escapeHtml(clause)}</p>`
 	).join('');
 
-	const memberList = MEMBER_COMMITS.map((c) => `<li style="margin-bottom:6px;">${escapeHtml(c)}</li>`).join('');
-	const clubList = CLUB_COMMITS.map((c) => `<li style="margin-bottom:6px;">${escapeHtml(c)}</li>`).join('');
+	const complementsHtml = CLUB_COMPLEMENT_GROUPS.map(
+		(g) => `
+			<div style="margin-bottom:14px;">
+				<h3 style="margin:0 0 6px;font-size:14px;font-weight:800;color:#0f172a;">${escapeHtml(g.title)}</h3>
+				<ul style="margin:0;padding-right:18px;font-size:13px;line-height:1.55;color:#374151;">
+					${g.points.map((p) => `<li style="margin-bottom:4px;">${escapeHtml(p)}</li>`).join('')}
+				</ul>
+			</div>`
+	).join('');
 
 	const signatureVisual = hasCidSignature
 		? `<div style="margin-top:10px;padding:10px;background:#ffffff;border:1px solid #d1d5db;border-radius:8px;display:inline-block;">
@@ -65,33 +67,30 @@ function buildCharterEmailHtml(input: CharterEmailInput, hasCidSignature: boolea
 
 		<div style="padding:20px 24px;">
 			<div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;padding:14px 16px;margin-bottom:20px;">
-				<div style="font-weight:700;color:#065f46;margin-bottom:4px;">✅ אישור חתימה דיגיטלית</div>
-				<div style="font-size:14px;color:#047857;">
-					<strong>חותם/ת:</strong> ${escapeHtml(input.fullName)} (${escapeHtml(input.email)})<br />
-					<strong>תאריך ושעה:</strong> ${escapeHtml(input.signedAtFormatted)}
+				<div style="font-weight:700;color:#065f46;margin-bottom:6px;">✅ אישור חתימה דיגיטלית</div>
+				<div style="font-size:14px;color:#047857;line-height:1.6;">
+					<strong>שם:</strong> ${escapeHtml(input.fullName)} &nbsp;|&nbsp;
+					<strong>ת"ז:</strong> ${escapeHtml(input.idNumber)} &nbsp;|&nbsp;
+					<strong>תאריך לידה:</strong> ${escapeHtml(input.birthDate)}<br />
+					<strong>אימייל:</strong> ${escapeHtml(input.email)} &nbsp;|&nbsp;
+					<strong>נחתם בתאריך:</strong> ${escapeHtml(input.signedAtFormatted)}
 				</div>
+				<div style="margin-top:6px;font-size:13px;color:#065f46;font-weight:700;">על החתום:</div>
 				${signatureVisual}
 			</div>
 
-			<h2 style="font-size:16px;font-weight:800;color:#0f172a;margin:0 0 8px;">1. העקרונות שלנו</h2>
-			<table style="width:100%;border-collapse:collapse;border:1px solid #e5e7eb;border-radius:8px;margin-bottom:18px;font-size:14px;">
-				${principlesRows}
-			</table>
+			<div style="border:1px solid #e5e7eb;border-radius:10px;padding:16px 18px;margin-bottom:18px;background:#fafafa;">
+				<p style="margin:0 0 12px;font-size:14px;font-weight:700;line-height:1.6;color:#111827;">
+					${escapeHtml(ORIGINAL_CHARTER_INTRO)}
+				</p>
+				${originalClausesHtml}
+			</div>
 
-			<h2 style="font-size:16px;font-weight:800;color:#0f172a;margin:0 0 8px;">2. אני, כחבר/ה, מתחייב/ת</h2>
-			<ul style="margin:0 0 18px;padding-right:20px;font-size:14px;line-height:1.55;color:#374151;">
-				${memberList}
-			</ul>
-
-			<h2 style="font-size:16px;font-weight:800;color:#0f172a;margin:0 0 8px;">3. המועדון מתחייב</h2>
-			<ul style="margin:0 0 18px;padding-right:20px;font-size:14px;line-height:1.55;color:#374151;">
-				${clubList}
-			</ul>
-
-			<h2 style="font-size:16px;font-weight:800;color:#0f172a;margin:0 0 8px;">4. הפרת האמנה ופרישה</h2>
-			<p style="margin:0;font-size:14px;line-height:1.55;color:#374151;">
-				${escapeHtml(CHARTER_BREACH_TEXT)}
-			</p>
+			<div style="border-top:1px solid #e5e7eb;padding-top:14px;">
+				<h2 style="font-size:15px;font-weight:800;color:#0f172a;margin:0 0 10px;">השלמות למועדון — כללים והתחייבויות הדדיות</h2>
+				${complementsHtml}
+				<p style="margin:0;font-size:12px;color:#6b7280;">${escapeHtml(CHARTER_AMENDMENT_NOTE)}</p>
+			</div>
 		</div>
 
 		<div style="background:#f9fafb;border-top:1px solid #e5e7eb;padding:14px 24px;font-size:12px;color:#6b7280;text-align:center;">
@@ -107,22 +106,18 @@ function buildCharterEmailText(input: CharterEmailInput): string {
 		CHARTER_TITLE,
 		CHARTER_SUBTITLE,
 		'',
-		`אישור חתימה דיגיטלית:`,
-		`שם: ${input.fullName}`,
-		`אימייל: ${input.email}`,
-		`תאריך ושעה: ${input.signedAtFormatted}`,
+		`שם: ${input.fullName} | ת"ז: ${input.idNumber} | תאריך לידה: ${input.birthDate}`,
+		`אימייל: ${input.email} | נחתם בתאריך: ${input.signedAtFormatted}`,
 		'',
-		'1. העקרונות שלנו:',
-		...CHARTER_PRINCIPLES.map((p) => `- ${p.title}: ${p.text}`),
+		ORIGINAL_CHARTER_INTRO,
 		'',
-		'2. אני, כחבר/ה, מתחייב/ת:',
-		...MEMBER_COMMITS.map((c) => `- ${c}`),
+		...ORIGINAL_CHARTER_CLAUSES.map((c, i) => `${i + 1}. ${c}`),
 		'',
-		'3. המועדון מתחייב:',
-		...CLUB_COMMITS.map((c) => `- ${c}`),
+		'--- השלמות למועדון — כללים והתחייבויות הדדיות ---',
+		...CLUB_COMPLEMENT_GROUPS.flatMap((g) => [`${g.title}:`, ...g.points.map((p) => `- ${p}`), '']),
+		CHARTER_AMENDMENT_NOTE,
 		'',
-		'4. הפרת האמנה ופרישה:',
-		CHARTER_BREACH_TEXT
+		`על החתום: ${input.fullName}`
 	];
 	return sections.join('\n');
 }
