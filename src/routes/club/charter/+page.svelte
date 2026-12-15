@@ -186,7 +186,7 @@
 				<span aria-hidden="true">✍️</span> לחתימה על האמנה
 			</a>
 		{/if}
-		<p class="basis-full text-sm leading-snug text-gray-300 sm:text-base">
+		<p class="basis-full text-base leading-snug text-gray-300 sm:text-lg">
 			{CHARTER_SUBTITLE}
 		</p>
 	</header>
@@ -194,16 +194,16 @@
 	<!-- האמנה המרכזית -->
 	<div class="divide-y divide-white/10 overflow-hidden rounded-2xl border border-white/10 bg-[#141c2f]/90 shadow-lg shadow-black/20">
 		<section aria-labelledby="sec-original" class="p-4 sm:p-5">
-			<h2 id="sec-original" class="mb-2 text-sm font-black text-amber-200 sm:text-base">
+			<h2 id="sec-original" class="mb-2 text-base font-black text-amber-200 sm:text-lg">
 				האמנה המקורית — הצטרפות לתנועה ולעמותת יוצאים לחירות
 			</h2>
-			<p class="mb-2.5 text-sm font-semibold leading-relaxed text-white sm:text-base">
+			<p class="mb-2.5 text-base font-semibold leading-relaxed text-white sm:text-lg">
 				{ORIGINAL_CHARTER_INTRO}
 			</p>
-			<ol class="space-y-2 text-xs leading-relaxed text-gray-200 sm:text-sm">
+			<ol class="space-y-2 text-sm leading-relaxed text-gray-200 sm:text-base">
 				{#each ORIGINAL_CHARTER_CLAUSES as clause, idx}
 					<li class="flex items-start gap-2.5 rounded-xl border border-white/5 bg-white/[0.025] px-3 py-2">
-						<span class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-400/15 text-[11px] font-black text-amber-200">
+						<span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-400/15 text-xs font-black text-amber-200">
 							{idx + 1}
 						</span>
 						<span>{clause}</span>
@@ -214,14 +214,14 @@
 
 		<!-- נקודות משלימות של המועדון -->
 		<section aria-labelledby="sec-club-rules" class="bg-white/[0.02]">
-			<h2 id="sec-club-rules" class="border-b border-white/10 bg-white/5 px-4 py-1.5 text-sm font-black text-amber-200 sm:text-base">
+			<h2 id="sec-club-rules" class="border-b border-white/10 bg-white/5 px-4 py-1.5 text-base font-black text-amber-200 sm:text-lg">
 				השלמות למועדון — כללים והתחייבויות הדדיות
 			</h2>
 			<div class="grid divide-y divide-white/10 md:grid-cols-2 md:divide-x md:divide-y-0 md:divide-x-reverse">
 				{#each CLUB_COMPLEMENT_GROUPS as group}
 					<div class="px-4 py-2.5">
-						<h3 class="mb-1 text-xs font-bold text-white sm:text-sm">{group.title}</h3>
-						<ul class="list-disc space-y-1 ps-4 text-xs leading-snug text-gray-300 marker:text-amber-300/70 sm:text-sm">
+						<h3 class="mb-1 text-sm font-bold text-white sm:text-base">{group.title}</h3>
+						<ul class="list-disc space-y-1 ps-4 text-sm leading-snug text-gray-300 marker:text-amber-300/70 sm:text-base">
 							{#each group.points as pt}
 								<li>{pt}</li>
 							{/each}
@@ -229,7 +229,7 @@
 					</div>
 				{/each}
 			</div>
-			<p class="border-t border-white/10 px-4 py-1.5 text-[11px] text-gray-400 sm:text-xs">{CHARTER_AMENDMENT_NOTE}</p>
+			<p class="border-t border-white/10 px-4 py-1.5 text-xs text-gray-400 sm:text-sm">{CHARTER_AMENDMENT_NOTE}</p>
 		</section>
 	</div>
 
@@ -245,7 +245,7 @@
 					<h2 id="sign-heading" class="flex items-center gap-2 text-lg font-black text-emerald-300">
 						<span aria-hidden="true">✅</span> האמנה נחתמה ונשלחה למייל!
 					</h2>
-					<p class="mt-0.5 text-sm text-gray-200">
+					<p class="mt-0.5 text-base text-gray-200">
 						עותק חתום נשלח אל <strong class="text-white">{signedResult.email}</strong> עבור{' '}
 						<strong class="text-white">{signedResult.fullName}</strong> (ת"ז {signedResult.idNumber}, תאריך לידה {signedResult.birthDate}) · {signedResult.signedAtFormatted}.
 					</p>
@@ -262,7 +262,7 @@
 				<h2 id="sign-heading" class="flex items-center gap-2 text-base font-black text-white sm:text-lg">
 					<span aria-hidden="true">✍️</span> על החתום — חתימה דיגיטלית
 				</h2>
-				<span class="text-xs text-gray-400">לאחר החתימה יישלח אליך עותק של האמנה למייל</span>
+				<span class="text-sm text-gray-400">לאחר החתימה יישלח אליך עותק של האמנה למייל</span>
 			</div>
 
 			<form
@@ -277,7 +277,7 @@
 
 				<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
 					<div>
-						<label for="charter-name" class="mb-1 block text-xs font-bold text-gray-200">
+						<label for="charter-name" class="mb-1 block text-sm font-bold text-gray-200">
 							שם מלא <span class="text-amber-300" aria-hidden="true">*</span>
 						</label>
 						<input
@@ -292,15 +292,15 @@
 							aria-invalid={nameError ? 'true' : undefined}
 							aria-describedby={nameError ? 'charter-name-err' : undefined}
 							placeholder="ישראל ישראלי"
-							class="w-full rounded-xl border bg-black/25 px-3 py-2 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-amber-400/60 {nameError ? 'border-rose-400/70' : 'border-white/15'}"
+							class="w-full rounded-xl border bg-black/25 px-3 py-2 text-base text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-amber-400/60 {nameError ? 'border-rose-400/70' : 'border-white/15'}"
 						/>
 						{#if nameError}
-							<p id="charter-name-err" class="mt-1 text-xs text-rose-300" aria-live="polite">{nameError}</p>
+							<p id="charter-name-err" class="mt-1 text-sm text-rose-300" aria-live="polite">{nameError}</p>
 						{/if}
 					</div>
 
 					<div>
-						<label for="charter-id" class="mb-1 block text-xs font-bold text-gray-200">
+						<label for="charter-id" class="mb-1 block text-sm font-bold text-gray-200">
 							ת"ז <span class="text-amber-300" aria-hidden="true">*</span>
 						</label>
 						<input
@@ -320,15 +320,15 @@
 							aria-invalid={idError ? 'true' : undefined}
 							aria-describedby={idError ? 'charter-id-err' : undefined}
 							placeholder="123456789"
-							class="w-full rounded-xl border bg-black/25 px-3 py-2 text-left text-sm text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-amber-400/60 {idError ? 'border-rose-400/70' : 'border-white/15'}"
+							class="w-full rounded-xl border bg-black/25 px-3 py-2 text-left text-base text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-amber-400/60 {idError ? 'border-rose-400/70' : 'border-white/15'}"
 						/>
 						{#if idError}
-							<p id="charter-id-err" class="mt-1 text-xs text-rose-300" aria-live="polite">{idError}</p>
+							<p id="charter-id-err" class="mt-1 text-sm text-rose-300" aria-live="polite">{idError}</p>
 						{/if}
 					</div>
 
 					<div>
-						<label for="charter-birth" class="mb-1 block text-xs font-bold text-gray-200">
+						<label for="charter-birth" class="mb-1 block text-sm font-bold text-gray-200">
 							תאריך לידה <span class="text-amber-300" aria-hidden="true">*</span>
 						</label>
 						<input
@@ -342,15 +342,15 @@
 							onblur={() => (touchedBirth = true)}
 							aria-invalid={birthError ? 'true' : undefined}
 							aria-describedby={birthError ? 'charter-birth-err' : undefined}
-							class="w-full rounded-xl border bg-black/25 px-3 py-2 text-sm text-white [color-scheme:dark] focus:outline-none focus:ring-2 focus:ring-amber-400/60 {birthError ? 'border-rose-400/70' : 'border-white/15'}"
+							class="w-full rounded-xl border bg-black/25 px-3 py-2 text-base text-white [color-scheme:dark] focus:outline-none focus:ring-2 focus:ring-amber-400/60 {birthError ? 'border-rose-400/70' : 'border-white/15'}"
 						/>
 						{#if birthError}
-							<p id="charter-birth-err" class="mt-1 text-xs text-rose-300" aria-live="polite">{birthError}</p>
+							<p id="charter-birth-err" class="mt-1 text-sm text-rose-300" aria-live="polite">{birthError}</p>
 						{/if}
 					</div>
 
 					<div>
-						<label for="charter-email" class="mb-1 block text-xs font-bold text-gray-200">
+						<label for="charter-email" class="mb-1 block text-sm font-bold text-gray-200">
 							מייל לקבלת האמנה <span class="text-amber-300" aria-hidden="true">*</span>
 						</label>
 						<input
@@ -369,10 +369,10 @@
 							aria-invalid={emailError ? 'true' : undefined}
 							aria-describedby={emailError ? 'charter-email-err' : undefined}
 							placeholder="name@example.com"
-							class="w-full rounded-xl border bg-black/25 px-3 py-2 text-left text-sm text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-amber-400/60 {emailError ? 'border-rose-400/70' : 'border-white/15'}"
+							class="w-full rounded-xl border bg-black/25 px-3 py-2 text-left text-base text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-amber-400/60 {emailError ? 'border-rose-400/70' : 'border-white/15'}"
 						/>
 						{#if emailError}
-							<p id="charter-email-err" class="mt-1 text-xs text-rose-300" aria-live="polite">{emailError}</p>
+							<p id="charter-email-err" class="mt-1 text-sm text-rose-300" aria-live="polite">{emailError}</p>
 						{/if}
 					</div>
 				</div>
@@ -380,12 +380,12 @@
 				<!-- משטח חתימה דיגיטלית -->
 				<div>
 					<div class="mb-1 flex items-center justify-between">
-						<span class="text-xs font-bold text-gray-200">על החתום (אופציונלי בכתב יד — או חתימה אוטומטית בשם המלא)</span>
+						<span class="text-sm font-bold text-gray-200">על החתום (אופציונלי בכתב יד — או חתימה אוטומטית בשם המלא)</span>
 						{#if hasDrawn}
 							<button
 								type="button"
 								onclick={clearSignature}
-								class="text-xs font-semibold text-amber-200 hover:underline"
+								class="text-sm font-semibold text-amber-200 hover:underline"
 							>
 								נקה חתימה
 							</button>
@@ -402,7 +402,7 @@
 							class="block h-20 w-full cursor-crosshair touch-none"
 						></canvas>
 						{#if !hasDrawn}
-							<span class="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-gray-500">
+							<span class="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-gray-500">
 								חתמו כאן עם העכבר או האצבע
 							</span>
 						{/if}
@@ -411,7 +411,7 @@
 
 				<div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 					<div>
-						<label class="flex cursor-pointer items-start gap-2 text-xs text-gray-200 sm:text-sm">
+						<label class="flex cursor-pointer items-start gap-2 text-sm text-gray-200 sm:text-base">
 							<input
 								type="checkbox"
 								name="agree"
@@ -424,21 +424,21 @@
 							<span>אני מאשר/ת שקראתי את האמנה במלואה, מצהיר/ה על נכונות הפרטים ומסכים/ה לכלליה.</span>
 						</label>
 						{#if agreeError}
-							<p id="charter-agree-err" class="mt-1 text-xs text-rose-300" aria-live="polite">{agreeError}</p>
+							<p id="charter-agree-err" class="mt-1 text-sm text-rose-300" aria-live="polite">{agreeError}</p>
 						{/if}
 					</div>
 
 					<button
 						type="submit"
 						disabled={busy}
-						class="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-amber-400 to-amber-500 px-5 py-2 text-sm font-black text-slate-950 shadow-md shadow-amber-500/20 transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-60"
+						class="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-amber-400 to-amber-500 px-5 py-2 text-base font-black text-slate-950 shadow-md shadow-amber-500/20 transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-60"
 					>
 						{busy ? 'שולח למייל...' : '✍️ חתום ושלח אמנה למייל'}
 					</button>
 				</div>
 
 				{#if networkError || serverError}
-					<p class="rounded-xl border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-200" role="alert" aria-live="polite">
+					<p class="rounded-xl border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-sm font-medium text-rose-200" role="alert" aria-live="polite">
 						{networkError || serverError}
 					</p>
 				{/if}
