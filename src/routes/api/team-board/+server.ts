@@ -4,31 +4,25 @@
 //   POST { op } → { board, rev } — מחיל פעולה אחת (ראו BoardOp ב-$lib/teamBoard)
 // פתוח לסופר-אדמין ולאדמיני אתרי הרשת בלבד; הבאקאנד אוכף את אותו כלל שוב.
 // ============================================================
-import { json, type Cookies } from '@sveltejs/kit';
+import { json } from '@sveltejs/kit';
 import { isSuperAdmin } from '$lib/server/superAdmin';
 import { isNetworkAdmin, normalizePhone } from '$lib/server/siteAdmins';
 import { friendlyName } from '$lib/server/strapiAuth';
-import { readBoard, mutateBoard, teamRoster, BoardStorageError } from '$lib/server/teamBoard';
+import { readBoard, mutateBoard, teamRoster, teamReadJwt, BoardStorageError } from '$lib/server/teamBoard';
 import { BoardError, type Actor, type BoardOp, type BoardTask, type Member } from '$lib/teamBoard';
 import type { RequestHandler } from './$types';
 
 type Auth = { actor: Actor; jwt: string } | { error: Response };
 
-async function authorize(locals: App.Locals, cookies?: Cookies): Promise<Auth> {
+async function authorize(locals: App.Locals): Promise<Auth> {
 	const session = await locals.auth();
 	const email = session?.user?.email?.trim().toLowerCase() ?? '';
 	if (!email) return { error: json({ error: 'צריך להתחבר' }, { status: 401 }) };
-	const isRealSuper = isSuperAdmin(email);
-	const viewRole = isRealSuper && cookies ? cookies.get('super_view_role') : null;
-
-	if (isRealSuper && (viewRole === 'user' || viewRole === 'guest')) {
-		return { error: json({ error: 'אין הרשאה לאזור הניהול' }, { status: 403 }) };
-	}
-
-	const isSuper = isRealSuper && viewRole !== 'admin';
-	if (!isSuper && !(await isNetworkAdmin(email)) && !isRealSuper)
+	const isSuper = isSuperAdmin(email);
+	if (!isSuper && !(await isNetworkAdmin(email)))
 		return { error: json({ error: 'לוח הצוות פתוח לצוות הרשת בלבד' }, { status: 403 }) };
-	const jwt = (session!.user as { strapiJwt?: string }).strapiJwt ?? '';
+	// בצפייה "התחבר כ…" — ה-JWT של המנהל/ת לקריאה בלבד; הסינון למטה לפי האדם שבסשן (teamBoard.ts)
+	const jwt = teamReadJwt(session);
 	if (!jwt)
 		return {
 			error: json(
@@ -81,8 +75,8 @@ function filterTasksForCoordinator(
 	});
 }
 
-export const GET: RequestHandler = async ({ locals, setHeaders, cookies }) => {
-	const auth = await authorize(locals, cookies);
+export const GET: RequestHandler = async ({ locals, setHeaders }) => {
+	const auth = await authorize(locals);
 	if ('error' in auth) return auth.error;
 	setHeaders({ 'cache-control': 'no-store' });
 	try {
@@ -97,8 +91,8 @@ export const GET: RequestHandler = async ({ locals, setHeaders, cookies }) => {
 	}
 };
 
-export const POST: RequestHandler = async ({ locals, request, cookies }) => {
-	const auth = await authorize(locals, cookies);
+export const POST: RequestHandler = async ({ locals, request }) => {
+	const auth = await authorize(locals);
 	if ('error' in auth) return auth.error;
 	let op: BoardOp;
 	try {

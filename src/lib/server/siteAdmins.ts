@@ -9,7 +9,6 @@
 // ============================================================
 
 import { STRAPI_URL } from './strapiAuth';
-import { viewingAsUser } from './viewAs';
 import { SITES, type FreedomSite, type SiteCategory } from '$lib/sitesData';
 import { displayAvatarUrl } from './avatarProxy';
 import { SITE_PREDEFINED_ROLES } from '$lib/networkRoles';
@@ -446,33 +445,39 @@ export function normalizePhone(p: string | null | undefined): string {
 }
 
 /**
+ * האם האימייל או הטלפון מונו לאדמין של אתר במפת האדמינים ב-Strapi (דרך המטמון הציבורי).
+ * זורק אם המפה לא נטענה. userDigits — טלפון מנורמל (normalizePhone).
+ */
+export async function appointedInSiteAdminsMap(email: string, userDigits: string): Promise<boolean> {
+	const e = email.trim().toLowerCase();
+	if (!e && !userDigits) return false;
+	const { admins } = await getPublicSiteAdmins();
+	return Object.entries(admins).some(([siteId, a]) => {
+		if (siteId.startsWith(SITE_META_PREFIX)) return false;
+		if (e && a.adminEmail?.trim().toLowerCase() === e) return true;
+		const aDigits = normalizePhone(a.phone);
+		return !!(userDigits && aDigits && aDigits === userDigits);
+	});
+}
+
+/**
  * האם האימייל שייך לאדמין של אחד מאתרי הרשת: מונה במפת האדמינים ב-Strapi (דרך
  * המטמון הציבורי, לפי אימייל או טלפון), או שתפקידו ב-Strapi המשותף הוא אדמין של אתר (idx_admin וכו') —
  * מי שאדמין באתר אחד ברשת הוא חבר צוות הרשת גם באתר הראשי, בלי מינוי ידני נוסף.
  * משמש להצגת כפתור "ניהול הרשת", ללוח המשימות ולהצבעה. תקלה = לא אדמין.
+ * ("התחבר כ…" מחליף את הסשן עצמו ב-hooks.server.ts, ולכן אין כאן שום מסכה.)
  */
 export async function isNetworkAdmin(
 	email: string | null | undefined,
 	phone?: string | null | undefined
 ): Promise<boolean> {
-	// אדמין רשת במצב "תצוגת משתמש רגיל" (viewAs.ts) נחשב משתמש רגיל
-	if (viewingAsUser()) return false;
-	const e = email?.trim().toLowerCase();
-	if (e === 'admin@gofreeil.com' || e === 'network.admin@gofreeil.com') return true;
+	const e = email?.trim().toLowerCase() ?? '';
 	const userDigits = normalizePhone(
-		phone || (e?.endsWith('@phone.gofreeil.com') ? e.split('@')[0] : '')
+		phone || (e.endsWith('@phone.gofreeil.com') ? e.split('@')[0] : '')
 	);
 	if (!e && !userDigits) return false;
 	try {
-		const { admins } = await getPublicSiteAdmins();
-		const matchedInMap = Object.entries(admins).some(([siteId, a]) => {
-			if (siteId.startsWith(SITE_META_PREFIX)) return false;
-			if (e && a.adminEmail?.trim().toLowerCase() === e) return true;
-			const aDigits = normalizePhone(a.phone);
-			if (userDigits && aDigits && aDigits === userDigits) return true;
-			return false;
-		});
-		if (matchedInMap) return true;
+		if (await appointedInSiteAdminsMap(e, userDigits)) return true;
 	} catch {
 		/* בלי המפה ממשיכים לבדיקת התפקיד */
 	}

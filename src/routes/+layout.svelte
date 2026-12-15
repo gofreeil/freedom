@@ -56,13 +56,13 @@
 <!-- מסך פתיחה אחרי הרשמה / התחברות — גלובלי, מופעל ע"י ?welcome ב-URL -->
 <WelcomeScreen userName={data.user?.name ?? ''} />
 <PwaInstallModal />
-<!-- אדמין רשת: מתג "כניסה כמשתמש רגיל" (לסופר אדמין יש החלפת תצוגה מלאה בתפריט הפרופיל) -->
-<ViewAsUser admin={!!data.user?.canManage && !data.realSuperAdmin} />
+<!-- "התחבר כ…" למנהלי הרשת: הפס הצף היחיד שאינו חלק מהאתר כפי שהאדם רואה אותו (בשם מי צופים, וחזרה) -->
+<ViewAsUser admin={!!data.user?.canManage} uid={data.user?.id} />
 
 <span class="golden-frame golden-frame-left" aria-hidden="true"></span>
 <span class="golden-frame golden-frame-right" aria-hidden="true"></span>
 <div class="site-frame forest-bg min-h-screen flex flex-col">
-	<Header user={data.user} realSuperAdmin={data.realSuperAdmin} currentViewRole={data.currentViewRole} />
+	<Header user={data.user} />
 
 	<div class="layout-container flex-grow">
 		<main id="main-content" tabindex="-1" class="main-content">

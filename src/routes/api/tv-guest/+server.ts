@@ -7,6 +7,7 @@
 // ============================================================
 import { json } from '@sveltejs/kit';
 import { STRAPI_URL } from '$lib/server/strapiAuth';
+import { BoardStorageError, readGuestSheet } from '$lib/server/teamBoard';
 import type { RequestHandler } from './$types';
 
 async function jwtOf(locals: App.Locals): Promise<string | null> {
@@ -17,17 +18,13 @@ async function jwtOf(locals: App.Locals): Promise<string | null> {
 const NEED_LOGIN = () => json({ error: 'צריך להתחבר' }, { status: 401 });
 
 export const GET: RequestHandler = async ({ locals, setHeaders }) => {
-	const jwt = await jwtOf(locals);
-	if (!jwt) return NEED_LOGIN();
+	const session = await locals.auth();
+	if (!session?.user) return NEED_LOGIN();
 	setHeaders({ 'cache-control': 'no-store' });
 	try {
-		const res = await fetch(`${STRAPI_URL}/api/network-board/guest`, {
-			headers: { Authorization: `Bearer ${jwt}` },
-			signal: AbortSignal.timeout(10_000)
-		});
-		if (!res.ok) return json({ error: `שגיאה בטעינה (${res.status})` }, { status: 502 });
-		return json(await res.json());
-	} catch {
+		return json(await readGuestSheet(session));
+	} catch (e) {
+		if (e instanceof BoardStorageError) return json({ error: e.message }, { status: e.status });
 		return json({ error: 'תקלה בשרת — נסו שוב' }, { status: 502 });
 	}
 };

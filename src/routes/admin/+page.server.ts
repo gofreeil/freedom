@@ -87,48 +87,24 @@ const ORIGINAL_SITE_ROLES: Record<string, { adminName: string; role: string; ava
 	}
 };
 
-export const load: PageServerLoad = async ({ locals, cookies }) => {
+export const load: PageServerLoad = async ({ locals }) => {
 	const session = await locals.auth();
 	if (!session?.user) throw redirect(302, '/login?redirect=/admin');
 	const email = session.user.email?.trim().toLowerCase();
-	const isRealSuper = isSuperAdmin(email);
-	const viewRole = isRealSuper ? cookies.get('super_view_role') : null;
 
-	if (isRealSuper && viewRole === 'guest') {
-		throw redirect(302, '/login?redirect=/admin');
-	}
-	if (isRealSuper && viewRole === 'user') {
-		throw error(403, 'אין לך הרשאה לגשת לאזור הניהול');
-	}
-	if (isRealSuper && viewRole === 'admin') {
-		// תצוגת אדמין רשת — רואה משימות ודוחות, בלי עריכת מינויים
-		return { panel: null };
-	}
-
-	if (!isRealSuper) {
+	if (!isSuperAdmin(email)) {
 		// אדמין של אתר ברשת — רואה את הדף, בלי עריכת המינויים
 		if (await isNetworkAdmin(session.user.email)) return { panel: null };
-		throw error(403, 'אין לך הרשאה לגשת לאזור הניהול');
+		throw error(403, 'אזור הניהול פתוח לצוות הרשת בלבד (סופר-אדמין ואדמיני אתרים). אם מינו אותך לאחרונה — התנתקו והתחברו מחדש.');
 	}
 	const jwt = (session.user as { strapiJwt?: string }).strapiJwt ?? '';
-	// אם אין JWT (למשל בחיבור בדיקת תצוגה של סופר-אדמין), מספקים פאנל תצוגה מלא עם האדמינים המקוריים
+	// טבלת הרכזים יושבת ב-Strapi המשותף ונקראת רק עם JWT של סופר-אדמין
 	if (!jwt) {
-		const mockAdmins: SiteAdminsMap = {};
-		for (const [siteId, orig] of Object.entries(ORIGINAL_SITE_ROLES)) {
-			mockAdmins[siteId] = {
-				adminEmail: `${siteId}@gofreeil.com`,
-				adminName: orig.adminName,
-				role: orig.role,
-				avatarUrl: orig.avatarUrl,
-				updatedAt: new Date().toISOString(),
-				updatedBy: 'yahavanter@gmail.com'
-			};
-		}
 		return {
 			panel: Promise.resolve({
-				order: siteRows(mockAdmins).map((s) => s.id),
-				sites: siteRows(mockAdmins),
-				error: ''
+				order: [] as string[],
+				sites: siteRows({}),
+				error: 'אין חיבור מלא לשרת המשותף, ולכן טבלת הרכזים לא נטענה. התנתקו והתחברו מחדש.'
 			})
 		};
 	}

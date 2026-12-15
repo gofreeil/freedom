@@ -12,7 +12,17 @@ import { superAdminEmails } from './superAdmin';
 import { gravatarUrl } from './gravatar';
 import { displayAvatarUrl } from './avatarProxy';
 import { friendlyName } from './strapiAuth';
-import { applyOp, normalizeBoard, type Actor, type BoardData, type BoardOp, type Member } from '$lib/teamBoard';
+import {
+	applyOp,
+	normalizeBoard,
+	DEFAULT_COLUMNS,
+	type Actor,
+	type BoardData,
+	type BoardOp,
+	type Member,
+	type Sheet
+} from '$lib/teamBoard';
+import { realStrapiJwt } from './viewAs';
 
 function headers(jwt: string): Record<string, string> {
 	return { Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json' };
@@ -38,6 +48,61 @@ export async function readBoard(jwt: string): Promise<{ board: BoardData; rev: n
 	if (!res.ok) throw new BoardStorageError(`שגיאה בטעינת הלוח (${res.status})`);
 	const json = (await res.json()) as { data?: unknown; rev?: number };
 	return { board: normalizeBoard(json.data), rev: Number(json.rev ?? 0) };
+}
+
+/** מה שמי שאינו בצוות רואה בטבלת המתנדבים של חירות TV (/api/tv-guest) */
+export interface GuestSheet {
+	columns: { id: string; label: string; kind: string; width: number }[];
+	mine: { id: string; createdAt: string; mine: boolean; cells: Record<string, string> }[];
+	others: number;
+}
+
+/** אותו חישוב כמו GET /api/network-board/guest בבאקאנד: העמודות הגלויות וכל השורות, "שלך" לפי האימייל */
+function guestSheetOf(sheet: Sheet, email: string): GuestSheet {
+	const columns = (sheet.columns.length ? sheet.columns : DEFAULT_COLUMNS).filter((c) => !c.hidden);
+	const ids = new Set(columns.map((c) => c.id));
+	const me = email.trim().toLowerCase();
+	return {
+		columns: columns.map((c) => ({ id: c.id, label: c.label, kind: c.kind, width: c.width ?? 0 })),
+		mine: sheet.rows.map((r) => ({
+			id: r.id,
+			createdAt: r.createdAt,
+			mine: !!me && r.createdBy.trim().toLowerCase() === me,
+			cells: Object.fromEntries(Object.entries(r.cells).filter(([k]) => ids.has(k)))
+		})),
+		others: 0
+	};
+}
+
+/**
+ * טבלת המתנדבים כפי שהמשתמש/ת שבסשן רואה אותה. בדרך כלל — מהבאקאנד עם ה-JWT שלו/ה.
+ * בצפייה "התחבר כ…" (viewAs.ts) אין JWT בשם האדם: קוראים את הלוח עם ה-JWT של המנהל/ת (קריאה בלבד)
+ * ומחשבים כאן את מה שהאדם רואה, לפי האימייל שלו/ה — כך "שלך" מסמן את השורות שלו/ה ולא של המנהל/ת.
+ */
+export async function readGuestSheet(session: { user?: { email?: string | null; strapiJwt?: string } } | null): Promise<GuestSheet> {
+	const email = session?.user?.email ?? '';
+	const adminJwt = realStrapiJwt();
+	if (adminJwt !== null) {
+		if (!adminJwt) throw new BoardStorageError('לחשבון שלך חסר אישור מול השרת המשותף — לחצו "חזרה", התנתקו והתחברו מחדש', 401);
+		const { board } = await readBoard(adminJwt);
+		return guestSheetOf(board.sheet, email);
+	}
+	const jwt = session?.user?.strapiJwt;
+	if (!jwt) throw new BoardStorageError('צריך להתחבר', 401);
+	const res = await fetch(`${STRAPI_URL}/api/network-board/guest`, {
+		headers: { Authorization: `Bearer ${jwt}` },
+		signal: AbortSignal.timeout(10_000)
+	});
+	if (!res.ok) throw new BoardStorageError(`שגיאה בטעינה (${res.status})`);
+	return (await res.json()) as GuestSheet;
+}
+
+/**
+ * ה-JWT לקריאת לוח הצוות — מסמך אחד שזהה לכל חבר/ת צוות; ה-API מסנן אותו לפי מי שבסשן.
+ * בצפייה בשם אדם אחר: של המנהל/ת האמיתי/ת (קריאה בלבד — כל כתיבה נחסמת ב-hook וב-write guard).
+ */
+export function teamReadJwt(session: { user?: { strapiJwt?: string } } | null): string {
+	return realStrapiJwt() ?? session?.user?.strapiJwt ?? '';
 }
 
 /** מחיל פעולה ושומר. זורק BoardError (קלט/הרשאה) או BoardStorageError (שרת). */

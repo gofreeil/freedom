@@ -2,7 +2,6 @@ import { redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 import { oauthEnabled } from '../../auth';
 import { getStrapiMe, bestStrapiName, friendlyName } from '$lib/server/strapiAuth';
-import { isSuperAdmin } from '$lib/server/superAdmin';
 
 // מספר הוואטסאפ של אדמין הרשת (כפתור "נתקלת בבעיה?"): מקור אחד באתר הקהילה, עם גיבוי קבוע
 let supportWaCache: { at: number; wa: string } | null = null;
@@ -28,24 +27,17 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 	// באתר אחר של יוצאים לחירות רואה "המשך כ-<שם>" בלחיצה אחת. עוגייה מתה או
 	// חסרה → null, וכפתור ה-SSO מוצג כאפשרות משנית בלבד (לא כהבטחה שתיכשל).
 	let ssoName: string | null = null;
-	let isSuperAdminUser = false;
 	const sharedJwt = cookies.get('gofreeil-auth');
 	if (sharedJwt) {
 		try {
 			const me = await getStrapiMe(sharedJwt);
 			if (me?.email) {
 				ssoName = friendlyName(bestStrapiName(me), me.email) || 'חבר הקהילה';
-				if (isSuperAdmin(me.email)) {
-					isSuperAdminUser = true;
-				}
 			}
 		} catch {
 			/* Strapi לא זמין — מציגים את הדף הרגיל */
 		}
 	}
-
-	const simActive = cookies.get('role_sim_active') === '1';
-	const showSuperRoleSelect = isSuperAdminUser || simActive || url.searchParams.get('super') === '1';
 
 	// האתר שממנו הגיעו דרך גשר ה-SSO (/sso) - רק תחת gofreeil.com, לתצוגה בלבד
 	const rawVia = (url.searchParams.get('via') ?? '').trim().toLowerCase();
@@ -59,5 +51,5 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 	const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail) ? rawEmail : '';
 
 	// כפתור Google/Facebook מוצג רק אם הספק באמת מוגדר (מפתחות ב-env)
-	return { supportWa: await fetchSupportWa(), redirectTo, error: url.searchParams.get('error') ?? null, email, oauth: oauthEnabled, ssoName, via, showSuperRoleSelect };
+	return { supportWa: await fetchSupportWa(), redirectTo, error: url.searchParams.get('error') ?? null, email, oauth: oauthEnabled, ssoName, via };
 };

@@ -10,44 +10,44 @@
 
     // משתמש מחובר (מגיע מ-+layout.server דרך +layout.svelte); null = אנונימי
     let {
-        user = null,
-        realSuperAdmin = false,
-        currentViewRole = 'super_admin'
+        user = null
     }: {
         user?: { name: string; email: string; image?: string; isSuperAdmin?: boolean; canManage?: boolean } | null;
-        realSuperAdmin?: boolean;
-        currentViewRole?: 'super_admin' | 'admin' | 'user' | 'guest';
     } = $props();
 
     // תמונת פרופיל שלא נטענה → עיגול עם האות הראשונה
     let avatarBroken = $state(false);
 
-    let switchingRole = $state<string | null>(null);
-
-    async function switchRole(role: 'super_admin' | 'admin' | 'user' | 'guest') {
-        if (switchingRole) return;
-        switchingRole = role;
+    // "התחבר כ…" למנהלי הרשת: הבחירה עצמה ב-ViewAsUser.svelte (הפס הצף), כאן רק קיצורים אליה.
+    // השרת מחליף את הסשן לאדם שנבחר (או לאורח) — ראו lib/server/viewAs.ts
+    function openViewAs() {
         showProfileMenu = false;
+        // אחרי שהלחיצה/המגע הסתיימו, כדי שהתפריט לא ייסגר מיד בלחיצה שפתחה אותו
+        setTimeout(() => dispatchEvent(new Event('view-as:open')), 50);
+    }
+    let guestBusy = $state(false);
+    let guestError = $state('');
+    async function viewAsGuest() {
+        if (guestBusy) return;
+        guestBusy = true;
+        guestError = '';
         try {
-            const res = await fetch('/api/auth/switch-role', {
+            const res = await fetch('/api/view-as', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ role })
+                body: JSON.stringify({ mode: 'guest' })
             });
             if (res.ok) {
-                const path = window.location.pathname;
-                if ((role === 'user' || role === 'guest') && (path.startsWith('/admin') || path.startsWith('/protocols'))) {
-                    window.location.href = '/';
-                } else {
-                    window.location.reload();
-                }
+                // דף הבית: דף אישי היה שולח להתחברות, וכניסה להתחברות מבטלת את מצב האורח
+                location.href = '/';
                 return;
             }
-        } catch (e) {
-            console.error('Role switch failed:', e);
-        } finally {
-            switchingRole = null;
+            guestError = 'לא הצלחנו לעבור לתצוגת אורח — רעננו ונסו שוב';
+        } catch {
+            guestError = 'בעיית תקשורת — בדקו את החיבור ונסו שוב';
         }
+        guestBusy = false;
+        if (guestError && !showProfileMenu) alert(guestError);
     }
 
     let languages = [
@@ -278,43 +278,29 @@
                 </a>
             {/if}
 
-            {#if realSuperAdmin || user.isSuperAdmin}
-                <div class="mt-2 border-t border-white/10 pt-1.5 px-3 pb-1">
-                    <p class="text-[11px] font-bold text-amber-300 mb-1">החלפת חיבור / תצוגה:</p>
-                    <div class="space-y-0.5 text-xs">
+            {#if user.canManage}
+                <div class="mt-1 border-t border-white/10 px-3 pb-1 pt-1.5">
+                    <p class="mb-1 text-[11px] font-bold text-amber-300">צפייה כמו אחרים (לקריאה בלבד):</p>
+                    <div class="flex gap-1 text-xs">
                         <button
                             type="button"
-                            onclick={() => switchRole('super_admin')}
-                            class="w-full text-right flex items-center justify-between px-2 py-1 rounded hover:bg-white/10 text-gray-200 transition-colors font-medium {currentViewRole === 'super_admin' ? 'bg-amber-500/20 text-amber-300 font-bold' : ''}"
+                            onclick={openViewAs}
+                            class="flex flex-1 items-center justify-center gap-1.5 rounded px-2 py-1 font-medium text-gray-200 transition-colors hover:bg-white/10"
+                            title="לראות את האתר בדיוק כמו אדם אחר: מנהל/ת, רכז/ת שכונה או משתמש/ת. שום שינוי לא נשמר בשמו/ה"
                         >
-                            <span class="flex items-center gap-2"><span>👑</span><span>התחבר כסופר אדמין</span></span>
-                            {#if currentViewRole === 'super_admin'}<span class="text-amber-400">✓</span>{/if}
+                            <span aria-hidden="true">👥</span><span>התחבר כ…</span>
                         </button>
                         <button
                             type="button"
-                            onclick={() => switchRole('admin')}
-                            class="w-full text-right flex items-center justify-between px-2 py-1 rounded hover:bg-white/10 text-gray-200 transition-colors font-medium {currentViewRole === 'admin' ? 'bg-purple-500/20 text-purple-300 font-bold' : ''}"
+                            onclick={viewAsGuest}
+                            disabled={guestBusy}
+                            class="flex flex-1 items-center justify-center gap-1.5 rounded px-2 py-1 font-medium text-gray-200 transition-colors hover:bg-white/10 disabled:opacity-60"
+                            title="לראות את האתר כמו מבקר/ת שלא התחבר/ה. החזרה — בפס שבפינת המסך"
                         >
-                            <span class="flex items-center gap-2"><span>🛡️</span><span>התחבר כאדמין</span></span>
-                            {#if currentViewRole === 'admin'}<span class="text-purple-400">✓</span>{/if}
-                        </button>
-                        <button
-                            type="button"
-                            onclick={() => switchRole('user')}
-                            class="w-full text-right flex items-center justify-between px-2 py-1 rounded hover:bg-white/10 text-gray-200 transition-colors font-medium {currentViewRole === 'user' ? 'bg-blue-500/20 text-blue-300 font-bold' : ''}"
-                        >
-                            <span class="flex items-center gap-2"><span>👤</span><span>התחבר כמשתמש מחובר</span></span>
-                            {#if currentViewRole === 'user'}<span class="text-blue-400">✓</span>{/if}
-                        </button>
-                        <button
-                            type="button"
-                            onclick={() => switchRole('guest')}
-                            class="w-full text-right flex items-center justify-between px-2 py-1 rounded hover:bg-white/10 text-gray-200 transition-colors font-medium {currentViewRole === 'guest' ? 'bg-emerald-500/20 text-emerald-300 font-bold' : ''}"
-                        >
-                            <span class="flex items-center gap-2"><span>🕊️</span><span>הכנס כאורח</span></span>
-                            {#if currentViewRole === 'guest'}<span class="text-emerald-400">✓</span>{/if}
+                            <span aria-hidden="true">👻</span><span>הכנס כאורח</span>
                         </button>
                     </div>
+                    {#if guestError}<p class="mt-1 text-[11px] font-bold text-rose-300" role="alert">{guestError}</p>{/if}
                 </div>
             {/if}
         {/if}
@@ -372,19 +358,6 @@
     {:else}
         <!-- אורח: יד ובועה "לא רשום עדיין?" תלויות מתחת לכפתור (בעברית בלבד) -->
         <span class="relative inline-flex items-center gap-1.5 flex-shrink-0">
-            {#if realSuperAdmin}
-                <button
-                    type="button"
-                    onclick={() => switchRole('super_admin')}
-                    class="flex items-center gap-1 rounded-lg bg-amber-500/20 border border-amber-500/40 px-2 py-1 text-xs font-bold text-amber-300 hover:bg-amber-500/30 transition"
-                    title="חזרה לתצוגת סופר אדמין"
-                >
-                    <span>👑</span>
-                    {#if !isMobile}
-                        <span>חזרה לסופר אדמין</span>
-                    {/if}
-                </button>
-            {/if}
             <a
                 href="/login"
                 class="login-grad flex items-center {isMobile ? 'justify-center w-8 h-8 rounded-lg text-sm' : 'gap-1.5 rounded-lg px-3 py-1.5 text-sm'} font-bold text-white transition-all hover:brightness-110"
@@ -556,15 +529,13 @@
                   : [])
           ]
         : []}
-    views={realSuperAdmin || user?.isSuperAdmin
+    views={user?.canManage
         ? [
-              { icon: '👑', label: 'התחבר כסופר אדמין', on: currentViewRole === 'super_admin', pick: () => switchRole('super_admin') },
-              { icon: '🛡️', label: 'התחבר כאדמין', on: currentViewRole === 'admin', pick: () => switchRole('admin') },
-              { icon: '👤', label: 'התחבר כמשתמש מחובר', on: currentViewRole === 'user', pick: () => switchRole('user') },
-              { icon: '🕊️', label: 'הכנס כאורח', on: currentViewRole === 'guest', pick: () => switchRole('guest') }
+              { icon: '👥', label: 'התחבר כ…', pick: openViewAs },
+              { icon: '👻', label: 'הכנס כאורח', pick: viewAsGuest }
           ]
         : []}
-    userToggle={realSuperAdmin ? undefined : { admin: !!user?.canManage }}
+    viewsTitle="צפייה כמו אחרים (לקריאה בלבד):"
 />
 
 <style>

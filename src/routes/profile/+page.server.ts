@@ -1,5 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { getStrapiMe, saveNickname } from '$lib/server/strapiAuth';
+import { saveNickname } from '$lib/server/strapiAuth';
+import { sessionStrapiMe } from '$lib/server/viewAsAuth';
 import { actions as adminActions } from '../admin/+page.server';
 import { isSuperAdmin } from '$lib/server/superAdmin';
 import { isNetworkAdmin, getSiteAdmins, type SiteAdminsMap, buildManagedSiteRows } from '$lib/server/siteAdmins';
@@ -12,18 +13,15 @@ function siteRows(admins: SiteAdminsMap) {
 	return buildManagedSiteRows(admins);
 }
 
-export const load: PageServerLoad = async ({ locals, cookies }) => {
+export const load: PageServerLoad = async ({ locals }) => {
 	const session = await locals.auth();
 	if (!session?.user) throw redirect(302, '/login?redirect=/profile');
 
 	const email = session.user.email ?? '';
-	const isRealSuper = isSuperAdmin(email);
-	const viewRole = isRealSuper ? cookies.get('super_view_role') : null;
-	const isSuper = isRealSuper && viewRole !== 'admin' && viewRole !== 'user' && viewRole !== 'guest';
+	const isSuper = isSuperAdmin(email);
 	const canManage = isSuper || (await isNetworkAdmin(email));
-	const userJwt = (session.user as { strapiJwt?: string }).strapiJwt ?? '';
 	// הכינוי מהחשבון המשותף; null = לא הצלחנו לקרוא (השדה מוצג עם הסבר)
-	const me = userJwt ? await getStrapiMe(userJwt) : null;
+	const me = await sessionStrapiMe(session);
 
 	let panel: Promise<{ order: string[]; sites: ReturnType<typeof siteRows>; error: string }> | null = null;
 	if (isSuper) {
@@ -64,9 +62,7 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 			businessTrack: CLUB_BUSINESS_TRACK,
 			totalSaving: CLUB_TOTAL_SAVING
 		},
-		canVote:
-			isSuper ||
-			((!isRealSuper || (viewRole !== 'user' && viewRole !== 'guest')) && (await canVoteBudget(email))),
+		canVote: isSuper || (await canVoteBudget(email)),
 		// 📜 הסכמי אתרי הרשת (/contracts) — לצדדים להסכם בלבד
 		hasContracts: canManage && (await hasContracts(email)),
 		tvGuest: !canManage,

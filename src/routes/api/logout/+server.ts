@@ -1,6 +1,7 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { markSignedOut } from '$lib/server/signedOut';
+import { setViewAs } from '$lib/server/viewAs';
 
 /**
  * ניתוק אמיתי. signOut של Auth.js מוחק רק את עוגיית הסשן המקומית — העוגייה
@@ -14,5 +15,7 @@ export const POST: RequestHandler = async ({ cookies, url }) => {
 	cookies.delete('gofreeil-auth', { path: '/', domain: '.gofreeil.com' });
 	cookies.delete('gofreeil-auth', { path: '/' });
 	markSignedOut(cookies, url);
+	// "התחבר כ…" נמשך עד ההתנתקות — אחרי כניסה מחדש רואים את התצוגה האמיתית
+	setViewAs(cookies, null);
 	return json({ ok: true });
 };

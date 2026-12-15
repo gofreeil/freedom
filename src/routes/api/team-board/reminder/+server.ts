@@ -11,15 +11,12 @@ import { sendSms } from '$lib/server/coordinatorMessage';
 import { getSite } from '$lib/sitesData';
 import type { RequestHandler } from './$types';
 
-export const POST: RequestHandler = async ({ locals, request, url, cookies }) => {
+export const POST: RequestHandler = async ({ locals, request, url }) => {
 	const session = await locals.auth();
 	const email = session?.user?.email?.trim().toLowerCase() ?? '';
 	if (!email) return json({ error: 'צריך להתחבר' }, { status: 401 });
 
-	const isRealSuper = isSuperAdmin(email);
-	const viewRole = isRealSuper ? cookies.get('super_view_role') : null;
-	const isSuper = isRealSuper && viewRole !== 'admin';
-	if (!isSuper && !(await isNetworkAdmin(email)) && !isRealSuper) {
+	if (!isSuperAdmin(email) && !(await isNetworkAdmin(email))) {
 		return json({ error: 'שליחת תזכורות מותרת לצוות הרשת בלבד' }, { status: 403 });
 	}
 

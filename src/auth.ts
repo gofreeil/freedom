@@ -108,43 +108,6 @@ const providers = [
 				strapiJwt: jwt
 			} as { id: string; name: string; email: string; strapiJwt: string };
 		}
-	}),
-	// חיבור תפקיד ישיר לסופר אדמין לבדיקת תצוגות (סופר אדמין / אדמין / משתמש מחובר)
-	Credentials({
-		id: 'role-login',
-		name: 'Role Login',
-		credentials: { role: {} },
-		async authorize(credentials) {
-			const role = String(credentials?.role ?? '').trim();
-			if (role === 'super_admin') {
-				return {
-					id: 'super_admin_yahav',
-					name: 'יהב אנטר',
-					email: 'yahavanter@gmail.com',
-					image: '/images/admins/יהב.png',
-					strapiJwt: ''
-				};
-			}
-			if (role === 'admin') {
-				return {
-					id: 'network_admin_dan',
-					name: 'דניאל בטיטו (אדמין רשת)',
-					email: 'admin@gofreeil.com',
-					image: '/images/admins/state_auditor.jpg',
-					strapiJwt: ''
-				};
-			}
-			if (role === 'user') {
-				return {
-					id: 'regular_user_sim',
-					name: 'משתמש מחובר',
-					email: 'member@gofreeil.com',
-					image: '',
-					strapiJwt: ''
-				};
-			}
-			return null;
-		}
 	})
 ];
 
@@ -181,8 +144,8 @@ export const { handle, signIn, signOut } = !AUTH_SECRET
 			callbacks: {
 				async signIn({ user, account }) {
 					if (!account || !user) return false;
-					// credentials / SSO / role-login — ה-JWT כבר קיים על ה-user או שמדובר בחיבור תפקיד
-					if (account.provider === 'credentials' || account.provider === 'gofreeil-sso' || account.provider === 'role-login') {
+					// credentials / SSO — ה-JWT כבר קיים על ה-user
+					if (account.provider === 'credentials' || account.provider === 'gofreeil-sso') {
 						return true;
 					}
 					// OAuth — משיג JWT של ה-Strapi המשותף
@@ -208,9 +171,11 @@ export const { handle, signIn, signOut } = !AUTH_SECRET
 					if (user && (user as { strapiJwt?: string }).strapiJwt) {
 						token.strapiJwt = (user as { strapiJwt?: string }).strapiJwt;
 					}
-					// חיבור תפקיד ישיר בלי Strapi — אין צורך ברענון מול השרת
-					if (token.provider === 'role-login' && !token.strapiJwt) {
-						return token;
+					// "חיבור תפקיד" (role-login) הוסר: הוא נתן סשן של סופר-אדמין בלי שום אימות. סשנים
+					// שנוצרו בו נמחקים כאן (null = Auth.js מוחק את העוגייה), וחוזרים להתחברות רגילה.
+					// "התחבר כ…" האמיתי: lib/server/viewAs.ts
+					if (token.provider === 'role-login') {
+						return null;
 					}
 					// ריפוי-עצמי + רענון פג-תוקף: מוודאים ש-strapiJwt קיים *ותקף*. בלעדיו
 					// (או כשהוא פג) העוגייה המשותפת gofreeil-auth נשתלת עם טוקן מת — אתר
