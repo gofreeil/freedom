@@ -117,19 +117,100 @@ export async function strapiRegister(username: string, email: string, password: 
 	return res.json();
 }
 
-/** אימות JWT מול ה-Strapi המשותף (משמש את כניסת ה-SSO) */
-export async function getStrapiMe(jwt: string): Promise<StrapiUser | null> {
-	if (!jwt) return null;
+/**
+ * "/users/me" עם הסטטוס: user=null ו-status 401/403 = ה-Strapi דחה את הטוקן; 0 = רשת/timeout;
+ * 5xx = תקלה זמנית אצלו. ככה המתקשר יודע אם לרפא את הטוקן (healStrapiJwt) או לנסות שוב.
+ */
+export async function getStrapiMeResult(jwt: string): Promise<{ user: StrapiUser | null; status: number }> {
+	if (!jwt) return { user: null, status: 0 };
 	try {
 		const res = await fetch(STRAPI_URL + '/api/users/me', {
 			headers: { Authorization: `Bearer ${jwt}` },
 			signal: AbortSignal.timeout(10_000)
 		});
-		if (!res.ok) return null;
-		return (await res.json()) as StrapiUser;
+		if (!res.ok) return { user: null, status: res.status };
+		return { user: (await res.json()) as StrapiUser, status: res.status };
 	} catch {
+		return { user: null, status: 0 };
+	}
+}
+
+/** אימות JWT מול ה-Strapi המשותף (משמש את כניסת ה-SSO) */
+export async function getStrapiMe(jwt: string): Promise<StrapiUser | null> {
+	return (await getStrapiMeResult(jwt)).user;
+}
+
+// ============================================================
+// ריפוי טוקן: הסשן יכול להחזיק JWT שה-exp שלו עדיין בתוקף אבל ה-Strapi דוחה אותו (401/403), או
+// סשן בלי JWT בכלל. ה-jwt callback (auth.ts) מרענן רק לפי exp, ולכן בלי זה המשתמש נתקע: "לא
+// הצלחנו לקרוא את החשבון" בפרופיל, "חסר אישור" בלוח הצוות, וכן הלאה — עד שיתנתק ויתחבר.
+// כאן: מסמנים טוקן שנדחה, מנפיקים טוקן חדש מהבאקאנד (לפי האימייל המאומת שבסשן), וה-jwt callback
+// מחליף אותו בסשן ובעוגייה המשותפת בבקשה הבאה. בזיכרון השרת בלבד, לעולם לא ליומן.
+// ============================================================
+const JWT_REJECT_TTL_MS = 6 * 60 * 60 * 1000;
+const HEALED_TTL_MS = 10 * 60 * 1000;
+const HEAL_RETRY_MS = 60 * 1000;
+const rejectedJwts = new Map<string, number>();
+const healedJwts = new Map<string, { jwt: string; at: number }>();
+const healFailedAt = new Map<string, number>();
+
+/** מפתח קצר לטוקן (סוף החתימה) — לא שומרים את הטוקן עצמו ברשימת הנדחים */
+const jwtKey = (jwt: string) => jwt.slice(-40);
+const emailKey = (email: string) => email.trim().toLowerCase();
+
+function capped<K, V>(m: Map<K, V>) {
+	if (m.size > 500) m.delete(m.keys().next().value as K);
+}
+
+/** ה-Strapi דחה את הטוקן (401/403) — לא להשתמש בו שוב */
+export function markStrapiJwtRejected(jwt: string | null | undefined): void {
+	if (!jwt) return;
+	rejectedJwts.set(jwtKey(jwt), Date.now());
+	capped(rejectedJwts);
+}
+
+export function isStrapiJwtRejected(jwt: unknown): boolean {
+	if (typeof jwt !== 'string' || !jwt) return false;
+	const at = rejectedJwts.get(jwtKey(jwt));
+	if (!at) return false;
+	if (Date.now() - at > JWT_REJECT_TTL_MS) {
+		rejectedJwts.delete(jwtKey(jwt));
+		return false;
+	}
+	return true;
+}
+
+/** טוקן שהונפק כאן הרגע במקום טוקן שנדחה / חסר (ל-jwt callback, כדי שיחליף אותו בסשן) */
+export function healedStrapiJwtFor(email: unknown): string | null {
+	if (typeof email !== 'string' || !email) return null;
+	const h = healedJwts.get(emailKey(email));
+	if (!h || Date.now() - h.at > HEALED_TTL_MS || isStrapiJwtRejected(h.jwt)) return null;
+	return h.jwt;
+}
+
+/**
+ * טוקן חדש למשתמש שהטוקן שלו חסר או נדחה. badJwt (אם יש) מסומן כנדחה. null = לא הונפק (אין
+ * STRAPI_TOKEN / הבאקאנד לא ענה) — ואז לא מנסים שוב לפני דקה.
+ */
+export async function healStrapiJwt(email: string | null | undefined, badJwt?: string | null): Promise<string | null> {
+	if (badJwt) markStrapiJwtRejected(badJwt);
+	if (!email) return null;
+	const key = emailKey(email);
+	const ready = healedStrapiJwtFor(key);
+	if (ready && ready !== badJwt) return ready;
+	if (Date.now() - (healFailedAt.get(key) ?? 0) < HEAL_RETRY_MS) return null;
+	const fresh = await issueSsoJwtViaBackend(key);
+	if (!fresh) {
+		healFailedAt.set(key, Date.now());
+		capped(healFailedAt);
+		console.warn('[strapi-jwt] heal failed: backend did not issue a token');
 		return null;
 	}
+	healFailedAt.delete(key);
+	healedJwts.set(key, { jwt: fresh, at: Date.now() });
+	capped(healedJwts);
+	console.info('[strapi-jwt] healed session token', badJwt ? '(was rejected)' : '(was missing)');
+	return fresh;
 }
 
 // טוקן שרת מול ה-Strapi המשותף (Full Access). סוד — נקרא מ-env בלבד, לעולם לא

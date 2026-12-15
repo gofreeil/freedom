@@ -1,5 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { saveNickname } from '$lib/server/strapiAuth';
+import { healStrapiJwt, saveNickname } from '$lib/server/strapiAuth';
 import { sessionReadJwt, sessionStrapiMe } from '$lib/server/viewAsToken';
 import { actions as adminActions } from '../admin/+page.server';
 import { isSuperAdmin } from '$lib/server/superAdmin';
@@ -80,12 +80,19 @@ export const actions: Actions = {
 	/** הכינוי: השם שמוצג לאחרים בכל אתרי הרשת. נשמר בחשבון המשותף. */
 	nickname: async ({ request, locals }) => {
 		const session = await locals.auth();
-		const jwt = (session?.user as { strapiJwt?: string } | undefined)?.strapiJwt ?? '';
 		const value = String((await request.formData()).get('nickname') ?? '');
+		// טוקן חסר / שה-Strapi כבר דחה מתרפא כאן (sessionReadJwt), ו-401/403 בשמירה מקבל טוקן חדש
+		// וניסיון נוסף — כדי שאף אחד לא יצטרך להתנתק ולהתחבר רק כדי לשמור כינוי
+		const jwt = session?.user ? await sessionReadJwt(session) : '';
 		if (!session?.user || !jwt) {
+			console.warn('[nickname] no shared-account token for session', session?.user ? '(signed in)' : '(signed out)');
 			return fail(401, { nickError: 'פג תוקף ההתחברות. התנתקו והתחברו שוב, ואז שמרו את הכינוי.', nickValue: value });
 		}
-		const r = await saveNickname(jwt, value);
+		let r = await saveNickname(jwt, value);
+		if (!r.ok && (r.status === 401 || r.status === 403)) {
+			const fresh = await healStrapiJwt(session.user.email, jwt);
+			if (fresh) r = await saveNickname(fresh, value);
+		}
 		if (r.ok) return { nickSaved: r.nickname, nickTruncated: r.truncated };
 		const msg =
 			NICK_REASONS[r.reason] ??

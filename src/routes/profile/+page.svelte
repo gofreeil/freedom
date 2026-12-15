@@ -12,6 +12,7 @@
 	import ConferenceView from '$lib/components/admin/conference/ConferenceView.svelte';
 	import { pwa } from '$lib/pwa.svelte';
 	import { enhance } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
 
 	let { data, form } = $props();
 
@@ -50,6 +51,19 @@
 				nickBox?.scrollIntoView({ block: 'nearest' });
 			}
 		};
+	}
+
+	// החשבון לא נקרא (השרת המשותף לא ענה): "נסו שוב" טוען מחדש את נתוני הדף, בלי רענון ובלי התנתקות
+	let nickRetrying = $state(false);
+	let nickRetried = $state(false);
+	async function retryNickLoad() {
+		nickRetrying = true;
+		try {
+			await invalidateAll();
+		} finally {
+			nickRetrying = false;
+			nickRetried = true;
+		}
 	}
 
 	type TabKey = 'admin' | 'coordinators' | 'budget' | 'tv' | 'protocols' | 'conference' | 'achievements' | 'successes';
@@ -164,7 +178,22 @@
 				{nickSending ? 'שומר…' : 'שמירה'}
 			</button>
 			{#if data.user.nickname === null}
-				<p class="w-full text-xs text-amber-300">לא הצלחנו לקרוא כרגע את החשבון מהשרת המשותף, ולכן אי אפשר לשנות כינוי. רעננו את הדף בעוד רגע; אם זה חוזר, התנתקו והתחברו שוב.</p>
+				<p class="flex w-full flex-wrap items-center gap-2 text-xs text-amber-300" role="status">
+					<span>
+						{nickRetried
+							? 'השרת המשותף עדיין לא עונה, ולכן אי אפשר לשנות כינוי כרגע. זו תקלה אצלנו, לא בחשבון שלך; נסו שוב בעוד כמה דקות.'
+							: 'השרת המשותף לא ענה כרגע, ולכן אי אפשר לשנות כינוי. זו תקלה זמנית אצלנו, לא בחשבון שלך.'}
+					</span>
+					<button
+						type="button"
+						onclick={retryNickLoad}
+						disabled={nickRetrying}
+						title="טוען שוב את פרטי החשבון מהשרת המשותף, בלי לרענן את הדף ובלי להתנתק"
+						class="rounded-md border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 font-bold text-amber-200 transition hover:bg-amber-500/25 disabled:opacity-50 cursor-pointer"
+					>
+						{nickRetrying ? 'בודק…' : 'נסו שוב'}
+					</button>
+				</p>
 			{:else if nickMsg}
 				<p class="w-full text-xs {nickMsg.ok ? 'text-emerald-300' : 'text-rose-300'}" role="status">{nickMsg.text}</p>
 			{:else if form?.nickError}

@@ -33,7 +33,7 @@ let memberCache: { at: number; user: NetUser } | null = null;
  * משתמש לפי אימייל, עם טוקן השרת (לעולם לא מגיע לדפדפן). זורק בתקלה — המתקשר מחליט מה להראות.
  * הנתיב של users-permissions מכבד limit (ולא pagination[limit]).
  */
-async function getNetUserByEmail(email: string, fields?: string[]): Promise<NetUser | null> {
+export async function getNetUserByEmail(email: string, fields?: string[]): Promise<NetUser | null> {
 	if (!STRAPI_TOKEN) throw new Error('STRAPI_TOKEN missing');
 	const q = new URLSearchParams({ 'filters[email][$eqi]': email, limit: '1' });
 	fields?.forEach((f, i) => q.set(`fields[${i}]`, f));

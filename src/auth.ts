@@ -13,7 +13,9 @@ import {
 	readCookie,
 	bestStrapiName,
 	friendlyName,
-	saveOAuthProfile
+	saveOAuthProfile,
+	isStrapiJwtRejected,
+	healedStrapiJwtFor
 } from '$lib/server/strapiAuth';
 import { syncAvatar } from '$lib/server/userAvatar';
 import { logAuthFailure } from '$lib/server/authLog';
@@ -184,10 +186,18 @@ export const { handle, signIn, signOut } = !AUTH_SECRET
 					// עומד לפוג תוך 3 ימים — מושכים טוקן חדש. אותו דפוס כמו באתר הקהילה.
 					{
 						const REFRESH_BUFFER_MS = 3 * 24 * 60 * 60 * 1000; // 3 ימים לפני פג-תוקף
+						const emailKey = typeof token.email === 'string' ? token.email : '';
+						// טוקן שה-Strapi דחה (401/403) למרות exp תקין, או שחסר — ואם כבר הונפק לו מחליף
+						// (healStrapiJwt ב-strapiAuth.ts, למשל בטעינת הפרופיל), נכנס לסשן כאן בלי רשת
+						const rejected = isStrapiJwtRejected(token.strapiJwt);
+						const healed = rejected || !token.strapiJwt ? healedStrapiJwtFor(emailKey) : null;
+						if (healed) token.strapiJwt = healed;
 						const exp = jwtExpSeconds(token.strapiJwt);
 						const needsFresh =
-							!token.strapiJwt || exp === null || exp * 1000 < Date.now() + REFRESH_BUFFER_MS;
-						const emailKey = typeof token.email === 'string' ? token.email : '';
+							(rejected && !healed) ||
+							!token.strapiJwt ||
+							exp === null ||
+							exp * 1000 < Date.now() + REFRESH_BUFFER_MS;
 						const coolUntil = refreshCooldown.get(emailKey) ?? 0;
 						const cached = freshJwtCache.get(emailKey);
 						if (needsFresh && cached && Date.now() - cached.at < FRESH_REUSE_MS) {

@@ -16,9 +16,9 @@
 
 import type { Session } from '@auth/sveltekit';
 import { getRequestEvent } from '$app/server';
-import { STRAPI_URL, getStrapiMe } from './strapiAuth';
+import { STRAPI_URL, getStrapiMeResult, healStrapiJwt, isStrapiJwtRejected } from './strapiAuth';
 import { READ_METHODS, fetchPastGuard } from './viewAs';
-import { VIEW_AS_MEMBER_EMAIL, memberAccount, type NetUser } from './viewAsAuth';
+import { VIEW_AS_MEMBER_EMAIL, getNetUserByEmail, memberAccount, type NetUser } from './viewAsAuth';
 
 const STRAPI_TOKEN = process.env.STRAPI_TOKEN ?? '';
 const TTL_MS = 10 * 60_000;
@@ -66,19 +66,30 @@ export async function memberJwt(member: Pick<NetUser, 'id'>): Promise<string | n
 	}
 }
 
+type SessionLike = { user?: { strapiJwt?: string; email?: string | null } } | null;
+
+function currentViewAs(): { event: ReturnType<typeof getRequestEvent> | null; v: App.Locals['viewAs'] | undefined } {
+	try {
+		const event = getRequestEvent();
+		return { event, v: event.locals.viewAs };
+	} catch {
+		return { event: null, v: undefined }; // מחוץ לבקשה
+	}
+}
+
 /**
  * ה-JWT לקריאה מ-Strapi בשם מי שבסשן. בצפייה כגולש מחובר — טוקן הקריאה של "גולש לדוגמה" (ראו
  * למעלה), ורק בבקשת קריאה; בבקשת שינוי או בצפייה כאורח — '' (שום דבר לא יוצא בשמו). '' = אין טוקן.
+ * בסשן אמיתי בלי טוקן, או עם טוקן שה-Strapi כבר דחה — מנפיקים טוקן חדש (healStrapiJwt), כדי שאף
+ * אחד לא ייתקע עד שיתנתק ויתחבר.
  */
-export async function sessionReadJwt(session: { user?: { strapiJwt?: string } } | null): Promise<string> {
-	let event: ReturnType<typeof getRequestEvent> | null = null;
-	try {
-		event = getRequestEvent();
-	} catch {
-		/* מחוץ לבקשה */
+export async function sessionReadJwt(session: SessionLike): Promise<string> {
+	const { event, v } = currentViewAs();
+	if (!v) {
+		const own = session?.user?.strapiJwt ?? '';
+		if (own && !isStrapiJwtRejected(own)) return own;
+		return (await healStrapiJwt(session?.user?.email, own)) || own;
 	}
-	const v = event?.locals.viewAs;
-	if (!v) return session?.user?.strapiJwt ?? '';
 	if (v.mode !== 'member' || !READ_METHODS.has(event!.request.method)) return '';
 	const member = await memberAccount();
 	return (member && (await memberJwt(member))) || '';
@@ -87,9 +98,27 @@ export async function sessionReadJwt(session: { user?: { strapiJwt?: string } } 
 /**
  * רשומת ה-Strapi של מי שבסשן ("/users/me"). בצפייה כגולש מחובר — עם טוקן הקריאה של "גולש לדוגמה",
  * כך שהתשובה זהה למה שהחשבון עצמו מקבל — לא ה-JWT של המנהל/ת.
+ * בסשן אמיתי לא נכשלים בשקט: טוקן שנדחה מתרפא ומנסים שוב; אם גם זה לא עובד — קוראים את הרשומה
+ * לפי האימייל המאומת שבסשן עם טוקן השרת. null רק כשה-Strapi באמת לא עונה (ונרשם ביומן).
  */
 export async function sessionStrapiMe(session: Session | null): Promise<NetUser | null> {
 	if (!session?.user) return null;
 	const jwt = await sessionReadJwt(session);
-	return jwt ? ((await getStrapiMe(jwt)) as NetUser | null) : null;
+	let first = await getStrapiMeResult(jwt);
+	if (first.user) return first.user as NetUser;
+	if (currentViewAs().v) return null; // בצפייה: רק בשם "גולש לדוגמה", בלי מסלולים חלופיים
+	const email = session.user.email ?? '';
+	if (jwt && (first.status === 401 || first.status === 403)) {
+		const fresh = await healStrapiJwt(email, jwt);
+		if (fresh) first = await getStrapiMeResult(fresh);
+		if (first.user) return first.user as NetUser;
+	}
+	console.warn('[strapi-me] read with session token failed:', jwt ? first.status : 'no token');
+	if (!email) return null;
+	try {
+		return await getNetUserByEmail(email);
+	} catch (e) {
+		console.warn('[strapi-me] read by email failed:', e instanceof Error ? e.message : 'error');
+		return null;
+	}
 }
