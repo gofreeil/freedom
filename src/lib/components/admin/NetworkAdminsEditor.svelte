@@ -254,6 +254,7 @@
 				adminEmail: result.adminEmail,
 				phone: result.phone,
 				role: result.role,
+				avatar: result.historyEntry?.after?.avatarUrl ?? '',
 				updatedAt: new Date().toISOString(),
 				updatedBy: 'me'
 			};

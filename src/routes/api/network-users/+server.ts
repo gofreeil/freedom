@@ -160,7 +160,12 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 				const existingData = await getSiteAdmins(auth.jwt);
 				const existing = existingData.admins[siteId] ?? null;
 				beforeAdmin = existing ? structuredClone(existing) : null;
-				keptAvatar = existing?.avatarUrl || DEFAULT_SITE_AVATARS[siteId] || undefined;
+				// התמונה הקיימת נשמרת רק לאותו אדם — רכז חדש לא יורש את התמונה של הקודם
+				const samePerson =
+					!existing ||
+					existing.adminName?.trim() === adminName ||
+					(!!adminEmail && existing.adminEmail?.trim().toLowerCase() === adminEmail);
+				keptAvatar = samePerson ? existing?.avatarUrl || DEFAULT_SITE_AVATARS[siteId] || undefined : undefined;
 				existingMeta = existing?.siteMeta;
 			} catch {
 				keptAvatar = DEFAULT_SITE_AVATARS[siteId] || undefined;
@@ -174,7 +179,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 				role: role || undefined,
 				phone: phone || undefined,
 				communityId: communityId || undefined,
-				avatarUrl: adminName ? (avatarUrl || keptAvatar) : undefined,
+				avatarUrl: adminName ? keptAvatar || avatarUrl || undefined : undefined,
 				siteMeta: finalSiteMeta,
 				updatedAt: new Date().toISOString(),
 				updatedBy: auth.email

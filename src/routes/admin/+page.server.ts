@@ -51,43 +51,6 @@ function siteRows(admins: SiteAdminsMap) {
 	return buildManagedSiteRows(admins);
 }
 
-const ORIGINAL_SITE_ROLES: Record<string, { adminName: string; role: string; avatarUrl?: string }> = {
-	portal: {
-		adminName: 'יהב אנטר',
-		role: 'איש חזון, אמונה ומשפחה, מקים ומתפעל את התנועה החברתית "יוצאים לחירות"'
-	},
-	community_neighborhood: {
-		adminName: 'רכזי השכונות',
-		role: 'הפלטפורמה מבוזרת בבעלות בעלי המניות - כולם יכולים להצטרף וקחת חלק'
-	},
-	state_auditor: {
-		adminName: 'דניאל בטיטו',
-		role: 'איש עשייה מוביל שיירת החירות',
-		avatarUrl: '/images/admins/state_auditor.jpg'
-	},
-	courts_reconciliation: {
-		adminName: 'הרב מאיר הלוי',
-		role: 'סמוך בסנהדרין ובתי דין – בני נח ונדחי ישראל, CMO בחברת פטנטים',
-		avatarUrl: '/images/admins/courts_reconciliation.jpg'
-	},
-	national_gemach: {
-		adminName: 'אהובה ניסן',
-		role: 'מקדמת ואהבת לרעך כמוך'
-	},
-	lost_and_found: {
-		adminName: 'ליאת טרר',
-		role: 'אשת משפחה, מקדמת תודעת ואהבת לרעך כמוך'
-	},
-	purchasing_group: {
-		adminName: 'זמיר גל',
-		role: 'מנהל צוותי שירות ומכירה'
-	},
-	professionals: {
-		adminName: 'יגאל כהן',
-		role: 'יזם, בוגר מכללת תל אביב לבניה'
-	}
-};
-
 export const load: PageServerLoad = async ({ locals }) => {
 	const session = await locals.auth();
 	if (!session?.user) throw redirect(302, '/login?redirect=/admin');
@@ -115,22 +78,6 @@ export const load: PageServerLoad = async ({ locals }) => {
 	// רגע אחרי, במקום שכל הניווט ימתין לסיבוב מול ה-Strapi המשותף.
 	const panel = getSiteAdmins(jwt).then(
 		async ({ admins, order }) => {
-			for (const [siteId, orig] of Object.entries(ORIGINAL_SITE_ROLES)) {
-				const cur = admins[siteId];
-				if (cur && (cur.role !== orig.role || cur.adminName !== orig.adminName || !cur.avatarUrl || cur.avatarUrl.includes('googleusercontent'))) {
-					const hasValidAvatar = cur.avatarUrl && !cur.avatarUrl.includes('googleusercontent');
-					const finalAvatar = hasValidAvatar ? cur.avatarUrl : (orig.avatarUrl || undefined);
-					await setSiteAdmin(jwt, siteId, {
-						...cur,
-						adminName: orig.adminName,
-						role: orig.role,
-						avatarUrl: finalAvatar
-					}).catch(() => {});
-					cur.adminName = orig.adminName;
-					cur.role = orig.role;
-					if (finalAvatar) cur.avatarUrl = finalAvatar;
-				}
-			}
 			// סנכרון מראת מטא-דאטה ציבורית עבור תפקידים מותאמים אישית שכבר נוצרו לפני הוספת המראה
 			const mirrorJobs: Promise<void>[] = [];
 			for (const [sid, a] of Object.entries(admins)) {
