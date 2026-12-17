@@ -70,7 +70,7 @@
             <!-- Center: Links -->
             <nav
                 aria-label={tFn("footer.bottom_nav_aria")}
-                class="flex items-center gap-2 md:gap-3 text-sm md:text-base text-gray-300 font-bold flex-nowrap justify-center whitespace-nowrap"
+                class="flex items-center gap-x-1.5 gap-y-1 md:gap-3 text-xs md:text-base text-gray-300 font-bold flex-wrap md:flex-nowrap justify-center whitespace-nowrap"
             >
                 <a href="/about/legal" class="hover:text-white transition-colors text-center leading-tight">{tFn("footer.terms_part1")}<br class="md:hidden" /><span class="hidden md:inline">,&nbsp;</span>{tFn("footer.terms_part2")}</a>
                 <span class="text-gray-600 font-black" aria-hidden="true">|</span>
@@ -78,7 +78,7 @@
                 <span class="text-gray-600 font-black" aria-hidden="true">|</span>
                 <a href="https://docs.google.com/forms/d/e/1FAIpQLSd54dS1D-MkSVY5PQST2pBm8cOMA5npTcA-xAgDSLQxD3OpUw/viewform?usp=header" target="_blank" rel="noopener noreferrer" class="hover:text-white transition-colors text-center leading-tight">{tFn("footer.leaders_part1")}<br class="md:hidden" /><span class="hidden md:inline">&nbsp;</span>{tFn("footer.leaders_part2")}</a>
                 {#if !pwa.isStandalone}
-                    <span class="text-gray-600 font-black" aria-hidden="true">|</span>
+                    <span class="hidden md:inline text-gray-600 font-black" aria-hidden="true">|</span>
                     <button
                         type="button"
                         onclick={() => void pwa.triggerInstall()}

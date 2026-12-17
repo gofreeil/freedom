@@ -106,8 +106,8 @@
 	<title>האזור האישי | יוצאים לחירות</title>
 </svelte:head>
 
-<div class="mx-auto max-w-5xl px-3 sm:px-4 py-4 sm:py-6" dir="rtl">
-	<div class="overflow-hidden rounded-2xl border border-white/10 bg-[#0f1626] shadow-xl">
+<div class="profile-page mx-auto max-w-5xl sm:px-4 sm:py-6" dir="rtl">
+	<div class="overflow-hidden bg-[#0f1626] sm:rounded-2xl sm:border sm:border-white/10 sm:shadow-xl">
 		<!-- פרטי משתמש קומפקטיים -->
 		<div class="flex items-center gap-3.5 border-b border-white/10 bg-white/[0.02] p-4 sm:p-5">
 			{#if data.user.image}
@@ -326,3 +326,13 @@
 		</div>
 	</div>
 </div>
+
+<style>
+	/* בנייד הפרופיל מלא מקצה לקצה, בלי ירוק היער בצדדים ומתחתיו. :has מגביל לדף הזה בלבד (ה-CSS נשאר טעון אחרי ניווט) */
+	@media (max-width: 639px) {
+		:global(.site-frame:has(.profile-page)) {
+			/* important: ה-CSS של דף הבית נשאר טעון אחרי ניווט וקובע transparent !important */
+			background: #0f1626 !important;
+		}
+	}
+</style>
