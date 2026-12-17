@@ -109,7 +109,7 @@
 <div class="profile-page mx-auto max-w-5xl sm:px-4 sm:py-6" dir="rtl">
 	<div class="overflow-hidden bg-[#0f1626] sm:rounded-2xl sm:border sm:border-white/10 sm:shadow-xl">
 		<!-- פרטי משתמש קומפקטיים -->
-		<div class="flex items-center gap-3.5 border-b border-white/10 bg-white/[0.02] p-4 sm:p-5">
+		<div class="flex flex-wrap items-center gap-3.5 border-b border-white/10 bg-white/[0.02] p-4 sm:p-5">
 			{#if data.user.image}
 				<img src={data.user.image} alt="" class="h-12 w-12 sm:h-14 sm:w-14 rounded-full object-cover border-2 border-purple-500/40 shadow-md" />
 			{:else}
@@ -117,33 +117,36 @@
 					{(data.user.name || data.user.email || 'U').charAt(0).toUpperCase()}
 				</div>
 			{/if}
-			<div class="min-w-0 flex-1">
+			<div class="min-w-0 flex-1 basis-32">
 				<h1 class="text-base sm:text-lg font-black text-white truncate">{data.user.name || 'האזור האישי'}</h1>
 				{#if data.user.email}
 					<p class="text-xs text-gray-400 truncate">{data.user.email}</p>
 				{/if}
 			</div>
-			{#if data.user.canManage}
+			<!-- הכפתורים עוטפים יחד לשורה משלהם במסך צר -->
+			<div class="flex items-center gap-2">
+		{#if data.user.canManage}
+					<button
+						type="button"
+						onclick={() => void pwa.toggleAdminNotifications()}
+						title={pwa.notifPermission === 'denied' ? 'יש לאשר התראות בהגדרות הדפדפן' : 'קבלת התראות לנייד ולאפליקציה'}
+						class="flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition cursor-pointer {pwa.notifPermission === 'granted' && pwa.notifEnabled ? 'border-emerald-500/30 bg-emerald-950/30 text-emerald-300 hover:bg-emerald-900/40' : pwa.notifPermission === 'denied' ? 'border-rose-500/30 bg-rose-950/20 text-rose-300' : 'border-white/15 bg-white/5 text-gray-200 hover:bg-white/10'}"
+					>
+						<span aria-hidden="true">🔔</span>
+						<span class="hidden sm:inline">התראות לנייד</span>
+						<span class="rounded px-1.5 py-0.5 text-[10px] font-black {pwa.notifPermission === 'granted' && pwa.notifEnabled ? 'bg-emerald-500/20 text-emerald-300' : pwa.notifPermission === 'denied' ? 'bg-rose-500/20 text-rose-300' : 'bg-white/10 text-gray-300'}">
+							{pwa.notifPermission === 'granted' && pwa.notifEnabled ? 'פעיל' : pwa.notifPermission === 'denied' ? 'חסום' : 'הפעל'}
+						</span>
+					</button>
+				{/if}
 				<button
 					type="button"
-					onclick={() => void pwa.toggleAdminNotifications()}
-					title={pwa.notifPermission === 'denied' ? 'יש לאשר התראות בהגדרות הדפדפן' : 'קבלת התראות לנייד ולאפליקציה'}
-					class="flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition cursor-pointer {pwa.notifPermission === 'granted' && pwa.notifEnabled ? 'border-emerald-500/30 bg-emerald-950/30 text-emerald-300 hover:bg-emerald-900/40' : pwa.notifPermission === 'denied' ? 'border-rose-500/30 bg-rose-950/20 text-rose-300' : 'border-white/15 bg-white/5 text-gray-200 hover:bg-white/10'}"
+					onclick={handleLogout}
+					class="flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-950/20 px-3 py-1.5 text-xs font-bold text-red-400 transition hover:bg-red-900/30 hover:text-red-300 cursor-pointer"
 				>
-					<span aria-hidden="true">🔔</span>
-					<span class="hidden sm:inline">התראות לנייד</span>
-					<span class="rounded px-1.5 py-0.5 text-[10px] font-black {pwa.notifPermission === 'granted' && pwa.notifEnabled ? 'bg-emerald-500/20 text-emerald-300' : pwa.notifPermission === 'denied' ? 'bg-rose-500/20 text-rose-300' : 'bg-white/10 text-gray-300'}">
-						{pwa.notifPermission === 'granted' && pwa.notifEnabled ? 'פעיל' : pwa.notifPermission === 'denied' ? 'חסום' : 'הפעל'}
-					</span>
+					<span aria-hidden="true">🚪</span> התנתקות
 				</button>
-			{/if}
-			<button
-				type="button"
-				onclick={handleLogout}
-				class="flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-950/20 px-3 py-1.5 text-xs font-bold text-red-400 transition hover:bg-red-900/30 hover:text-red-300 cursor-pointer"
-			>
-				<span aria-hidden="true">🚪</span> התנתקות
-			</button>
+			</div>
 		</div>
 
 		<!-- הכינוי: השם שמוצג לאחרים בכל אתרי הרשת, נבחר פעם אחת כאן -->
@@ -155,7 +158,7 @@
 			bind:this={nickBox}
 			class="flex flex-wrap items-center gap-2 border-b border-white/10 px-4 py-2.5 sm:px-5"
 		>
-			<label for="nickname" class="text-xs font-bold text-gray-300" title="השם שאנשים אחרים רואים לידך בכל אתרי יוצאים לחירות: רשימות משתתפים, תגובות וצ'אט. בוחרים פעם אחת כאן, והוא מתעדכן בכל האתרים. בלי אימייל ובלי מספר טלפון, כי הוא גלוי לכולם.">
+			<label for="nickname" class="w-full sm:w-auto text-xs font-bold text-gray-300" title="השם שאנשים אחרים רואים לידך בכל אתרי יוצאים לחירות: רשימות משתתפים, תגובות וצ'אט. בוחרים פעם אחת כאן, והוא מתעדכן בכל האתרים. בלי אימייל ובלי מספר טלפון, כי הוא גלוי לכולם.">
 				כינוי <span class="font-normal text-gray-500">(השם שמוצג לאחרים באתרי הרשת)</span>
 			</label>
 			<input
