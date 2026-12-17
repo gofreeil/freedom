@@ -13,6 +13,7 @@
 	import { TeamStore } from './teamStore.svelte';
 	import TaskBoard from './TaskBoard.svelte';
 	import TaskDrawer from './TaskDrawer.svelte';
+	import GenieDelivery from './GenieDelivery.svelte';
 	import ReportsFeed from './ReportsFeed.svelte';
 	import TeamOverview from './TeamOverview.svelte';
 	import GoogleCalendarPanel from './GoogleCalendarPanel.svelte';
@@ -233,6 +234,12 @@
 
 {#if openTaskId && store.loaded && tab !== 'tasks'}
 	<TaskDrawer {store} taskId={openTaskId} onclose={closeTask} onreport={reportOn} />
+{/if}
+
+{#if store.delivery}
+	{#key store.delivery.key}
+		<GenieDelivery title={store.delivery.title} to={store.delivery.to} ondone={() => (store.delivery = null)} />
+	{/key}
 {/if}
 
 <!-- ── הודעות קצרות ── -->

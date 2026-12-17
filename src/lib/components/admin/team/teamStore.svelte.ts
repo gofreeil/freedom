@@ -102,6 +102,8 @@ export class TeamStore {
 	toast = $state<{ type: 'ok' | 'err'; msg: string; canUndo?: boolean } | null>(null);
 	undoStack = $state<UndoEntry[]>([]);
 	saving = $state(false);
+	/** משימה שנמסרה הרגע למישהו אחר — מפעילה את אנימציית המסירה */
+	delivery = $state<{ key: number; title: string; to: Member } | null>(null);
 	seen = $state<Seen>({ base: '', t: {}, r: '' });
 	/** סינון לוח המשימות — כאן ולא ברכיב, כדי שגם סקירת הצוות תוכל לכוון אליו */
 	filter = $state({
@@ -187,6 +189,8 @@ export class TeamStore {
 	run(op: BoardOp, okMsg = '', recordUndo = true, onFail?: () => void): boolean {
 		if (!this.me) return false;
 		const undoEntry = recordUndo ? buildUndoEntry(this.board, op) : null;
+		const assigneesBefore =
+			op.type === 'task.update' ? [...(this.board.tasks.find((t) => t.id === op.id)?.assignees ?? [])] : [];
 		try {
 			applyOp(this.board, op, this.me, new Date().toISOString());
 		} catch (e) {
@@ -198,6 +202,12 @@ export class TeamStore {
 		if (undoEntry) {
 			this.undoStack = [...this.undoStack.slice(-(MAX_UNDO - 1)), undoEntry];
 			this.flash('ok', okMsg || undoEntry.label, true);
+		}
+		// ביטול (recordUndo=false) לא נחשב מסירה
+		if (recordUndo && (op.type === 'task.create' || op.type === 'task.update')) {
+			const task = this.board.tasks.find((t) => t.id === op.id);
+			const to = task?.assignees.find((a) => a !== this.me?.id && !assigneesBefore.includes(a));
+			if (task && to) this.delivery = { key: Date.now(), title: task.title, to: this.member(to) };
 		}
 		this.#pending++;
 		this.saving = true;
@@ -215,6 +225,7 @@ export class TeamStore {
 				fresh = normalizeBoard(json.board);
 			} catch (e) {
 				failed = true;
+				this.delivery = null; // לא נשמר — לא ממשיכים להראות "נמסר"
 				const why = isNetworkError(e)
 					? 'אין חיבור לשרת — השינוי לא נשמר. נסו שוב בעוד רגע.'
 					: e instanceof Error && e.message
