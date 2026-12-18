@@ -80,6 +80,8 @@ export interface BoardTask {
 	completedAt: string;
 	/** מיקום בתוך העמודה (קטן = למעלה) */
 	order: number;
+	/** תמונה מצורפת (data URL מוקטן), או ריק */
+	image?: string;
 }
 
 export interface ReportReply {
@@ -187,7 +189,7 @@ export interface Member {
 }
 
 export type TaskPatch = Partial<
-	Pick<BoardTask, 'title' | 'description' | 'priority' | 'assignees' | 'siteId' | 'due' | 'status'>
+	Pick<BoardTask, 'title' | 'description' | 'priority' | 'assignees' | 'siteId' | 'due' | 'status' | 'image'>
 >;
 
 export type BoardOp =
@@ -247,6 +249,7 @@ export const LIMITS = {
 	repliesPerReport: 200,
 	assignees: 12,
 	cell: 500,
+	image: 160_000,
 	colLabel: 60,
 	columns: 30,
 	rows: 3000

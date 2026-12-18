@@ -23,6 +23,7 @@
 		type TaskEntry,
 		type TaskPatch
 	} from '$lib/teamBoard';
+	import { shrinkImage } from '$lib/shrinkImage';
 	import type { TeamStore } from './teamStore.svelte';
 	import MemberAvatar from './MemberAvatar.svelte';
 
@@ -117,6 +118,31 @@
 
 	function update(patch: TaskPatch) {
 		if (task) store.run({ type: 'task.update', id: task.id, patch });
+	}
+
+	let imgMsg = $state('');
+	async function pickImage(e: Event) {
+		const input = e.currentTarget as HTMLInputElement;
+		const file = input.files?.[0];
+		input.value = '';
+		if (!file || !task) return;
+		imgMsg = '';
+		if (!file.type.startsWith('image/')) {
+			imgMsg = 'אפשר לצרף רק קובץ תמונה.';
+			return;
+		}
+		const small = await shrinkImage(file, 70 * 1024);
+		const url = await new Promise<string>((res) => {
+			const r = new FileReader();
+			r.onload = () => res(String(r.result));
+			r.onerror = () => res('');
+			r.readAsDataURL(small);
+		});
+		if (!/^data:image\/(jpeg|png|webp|gif);base64,/.test(url) || url.length > 160_000) {
+			imgMsg = 'התמונה גדולה או בפורמט שלא נתמך. נסו תמונה אחרת (JPG/PNG).';
+			return;
+		}
+		update({ image: url });
 	}
 
 	function saveTitle() {
@@ -448,6 +474,30 @@
 						class="{FIELD} mt-1 resize-y leading-relaxed placeholder:text-gray-500"
 					></textarea>
 				</div>
+
+				<!-- תמונה מצורפת -->
+				{#if task.image || editable}
+					<div class="mt-4">
+						<span class={LABEL}>תמונה</span>
+						{#if task.image}
+							<a href={task.image} target="_blank" rel="noopener" class="mt-1 block">
+								<img src={task.image} alt="תמונה שצורפה למשימה" class="max-h-56 w-full rounded-lg border border-white/10 object-contain" />
+							</a>
+						{/if}
+						{#if editable}
+							<div class="mt-1.5 flex items-center gap-2">
+								<label class="cursor-pointer rounded-lg border border-white/10 px-3 py-2 text-[13px] font-bold text-sky-300 hover:bg-white/5">
+									{task.image ? 'החלפת תמונה' : '📎 צירוף תמונה'}
+									<input type="file" accept="image/*" class="sr-only" onchange={pickImage} />
+								</label>
+								{#if task.image}
+									<button type="button" class="px-2 py-2 text-[13px] text-red-300 hover:underline" onclick={() => update({ image: '' })}>הסרה</button>
+								{/if}
+							</div>
+							{#if imgMsg}<p class="mt-1 text-[12px] text-amber-300">{imgMsg}</p>{/if}
+						{/if}
+					</div>
+				{/if}
 
 				<!-- רשימת תיוג -->
 				<div class="mt-4">
