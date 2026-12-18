@@ -24,6 +24,7 @@
 		? 'ring-2 ring-[#0b1220]'
 		: ''} {member.avatar && !broken ? 'bg-white/10' : bg}"
 	title={member.name}
+	data-member-id={member.id}
 >
 	{#if member.avatar && !broken}
 		<img
