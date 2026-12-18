@@ -199,7 +199,7 @@
             {#if user.canManage}
                 <a
                     role="menuitem"
-                    href="/admin"
+                    href={pwa.adminUnreadCount > 0 ? pwa.adminUnreadUrl : '/admin'}
                     onclick={() => (showProfileMenu = false)}
                     class="flex items-center justify-between gap-2 px-4 py-2.5 text-sm font-bold text-white hover:bg-white/10 transition-colors"
                 >
@@ -342,8 +342,12 @@
                 {/if}
                 {#if user.canManage && pwa.adminUnreadCount > 0}
                     <span
-                        class="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-black text-white ring-2 ring-[#0f1626]"
-                        aria-label="{pwa.adminUnreadCount} התראות חדשות"
+                        role="link"
+                        tabindex="-1"
+                        onclick={(e) => { e.preventDefault(); e.stopPropagation(); showProfileMenu = false; goto(pwa.adminUnreadUrl); }}
+                        onkeydown={() => {}}
+                        class="absolute -top-1 -right-1 flex h-4 min-w-4 cursor-pointer items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-black text-white ring-2 ring-[#0f1626]"
+                        aria-label="{pwa.adminUnreadCount} התראות חדשות — לחצו לפתיחה"
                     >
                         {pwa.adminUnreadCount > 99 ? '99+' : pwa.adminUnreadCount}
                     </span>

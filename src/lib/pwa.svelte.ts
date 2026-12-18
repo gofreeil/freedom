@@ -151,8 +151,12 @@ class PwaManager {
 		}, POLL_INTERVAL_MS);
 	}
 
-	syncUnreadCount(count: number) {
+	/** לאן ההתראה לוקחת: ישר לפריט החדש ביותר, לא רק לראש /admin */
+	adminUnreadUrl = $state('/admin');
+
+	syncUnreadCount(count: number, url = '/admin') {
 		this.adminUnreadCount = Math.max(0, count);
+		this.adminUnreadUrl = url;
 		this.#updateAppBadge(this.adminUnreadCount);
 	}
 
@@ -226,16 +230,6 @@ class PwaManager {
 			);
 
 			const total = unreadTasks.length + newReports.length;
-			this.syncUnreadCount(total);
-
-			if (total === 0) return;
-
-			// שולחים התראת מערכת רק על פריטים שטרם התרענו עליהם בדפדפן הזה
-			const notifiedKey = `teamboard:last_notified:${meId}`;
-			let lastNotified = '';
-			try {
-				lastNotified = localStorage.getItem(notifiedKey) ?? '';
-			} catch {}
 
 			let newestAt = '';
 			let sampleTitle = '';
@@ -256,6 +250,16 @@ class PwaManager {
 					targetUrl = '/admin?tab=reports';
 				}
 			}
+
+			this.syncUnreadCount(total, targetUrl);
+			if (total === 0) return;
+
+			// שולחים התראת מערכת רק על פריטים שטרם התרענו עליהם בדפדפן הזה
+			const notifiedKey = `teamboard:last_notified:${meId}`;
+			let lastNotified = '';
+			try {
+				lastNotified = localStorage.getItem(notifiedKey) ?? '';
+			} catch {}
 
 			if (newestAt && newestAt > lastNotified) {
 				try {

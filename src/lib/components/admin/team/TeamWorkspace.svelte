@@ -5,7 +5,7 @@
 	// הלשונית והמשימה הפתוחה נשמרות בכתובת (?tab= / ?task=) — כך קישור למשימה
 	// שנשלח בוואטסאפ פותח אותה ישירות.
 	// ============================================================
-	import { onMount, type Snippet } from 'svelte';
+	import { onMount, untrack, type Snippet } from 'svelte';
 	import { page } from '$app/state';
 	import { replaceState } from '$app/navigation';
 	import { isOverdue, todayStr } from '$lib/teamBoard';
@@ -51,6 +51,20 @@
 	);
 	let openTaskId = $state(page.url.searchParams.get('task') ?? '');
 	let presetReportTask = $state('');
+
+	// לחיצה על ההתראה בכותרת כשכבר ב-/admin: פותחת את המשימה
+	$effect(() => {
+		const t = page.url.searchParams.get('task');
+		const tb = page.url.searchParams.get('tab');
+		untrack(() => {
+			if (t && t !== openTaskId) {
+				openTaskId = t;
+				tab = 'tasks';
+			} else if (tb === 'reports' && tab !== 'reports') {
+				tab = 'reports';
+			}
+		});
+	});
 
 	$effect(() => {
 		if (!isSuper && (tab === 'coordinators' || tab === 'overview')) {
@@ -107,9 +121,19 @@
 	);
 	const badge = (id: Tab) => (id === 'tasks' ? unreadTasks : id === 'reports' ? newReports : 0);
 
+	// הפריט החדש ביותר: ההתראה בכותרת תיקח ישר אליו
+	const unreadUrl = $derived.by(() => {
+		if (!store.loaded) return '/admin';
+		const latest = store.board.tasks
+			.filter((t) => store.isTaskUnread(t))
+			.sort((a, b) => store.lastOthersActivity(b).localeCompare(store.lastOthersActivity(a)))[0];
+		if (latest) return `/admin?task=${encodeURIComponent(latest.id)}`;
+		return newReports ? '/admin?tab=reports' : '/admin';
+	});
+
 	$effect(() => {
 		if (store.loaded) {
-			pwa.syncUnreadCount(unreadTasks + newReports);
+			pwa.syncUnreadCount(unreadTasks + newReports, unreadUrl);
 		}
 	});
 
