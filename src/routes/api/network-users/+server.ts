@@ -6,7 +6,7 @@
 import { json } from '@sveltejs/kit';
 import { isSuperAdmin } from '$lib/server/superAdmin';
 import { STRAPI_URL } from '$lib/server/strapiAuth';
-import { setSiteAdmin, getSiteAdmins, normalizePhone, DEFAULT_SITE_AVATARS, type CustomSiteMeta, type SiteAdminsMap } from '$lib/server/siteAdmins';
+import { setSiteAdmin, getSiteAdmins, demotePrevAdmin, normalizePhone, DEFAULT_SITE_AVATARS, type CustomSiteMeta, type SiteAdminsMap } from '$lib/server/siteAdmins';
 import { SITE_PREDEFINED_ROLES, type StrapiUserItem } from '$lib/networkRoles';
 import { sessionReadJwt } from '$lib/server/viewAsToken';
 import type { RequestHandler } from './$types';
@@ -151,6 +151,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		let finalSiteMeta: CustomSiteMeta | undefined = cleanSiteMeta;
 		let beforeAdmin: SiteAdminsMap[string] | null = null;
 		let nextAdmin: SiteAdminsMap[string] | null = null;
+		let prevNotice: string | undefined;
 
 		// 1. שמירה במפת siteAdmins (רק אם בוחרים להציג באודותינו; אחרת שומרים על הראשון ללא דריסה)
 		if (showInAbout) {
@@ -186,6 +187,9 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			};
 
 			await setSiteAdmin(auth.jwt, siteId, nextAdmin);
+			// החלפה (לא סגן): הרכז הקודם מאבד את הרשאת הניהול באתר
+			const demoted = await demotePrevAdmin(auth.jwt, siteId, beforeAdmin?.adminEmail, adminEmail);
+			prevNotice = demoted.info ?? demoted.problem;
 		}
 
 		// 2. עדכון הרשאות app_role ב-Strapi עבור המשתמש, אם הוגדר אימייל
@@ -221,6 +225,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			phone,
 			role,
 			showInAbout,
+			notice: prevNotice,
 			siteMeta: finalSiteMeta,
 			...(showInAbout
 				? {

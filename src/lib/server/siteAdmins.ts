@@ -388,10 +388,47 @@ async function lookupAppRole(email: string): Promise<string | null | undefined> 
 	}
 }
 
+/** קביעת app_role למשתמש רשת לפי אימייל (סופר-אדמין בלבד, נאכף בבאקאנד). תקלה = false. */
+async function setAppRole(jwt: string, email: string, appRole: string): Promise<boolean> {
+	const ok = await fetch(`${STRAPI_URL}/api/network-users/set-role`, {
+		method: 'POST',
+		headers: { Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json' },
+		body: JSON.stringify({ email, appRole }),
+		signal: AbortSignal.timeout(8_000)
+	})
+		.then((r) => r.ok)
+		.catch(() => false);
+	roleCache.delete(email);
+	return ok;
+}
+
+/**
+ * החלפת רכז / ביטול מינוי → הרכז הקודם מאבד את הרשאת הניהול באתר (חוזר ל-user).
+ * בלי זה הוא נשאר אדמין באתר וממשיך לקבל את התראות ה-SMS שלו (כך קרה באינדקס).
+ * נוגעים רק במי שתפקידו הוא בדיוק תפקיד האתר הזה — לא בתפקיד של אתר אחר ולא בסופר-אדמין.
+ * סגן לא עובר כאן: מינוי סגן לא משנה את הרכז הראשי, ולכן אין "קודם".
+ * מחזיר: info = הוסר; problem = ההסרה נכשלה; {} = לא היה מה להסיר.
+ */
+export async function demotePrevAdmin(
+	jwt: string,
+	siteId: string,
+	prevEmail: string | undefined,
+	nextEmail: string | undefined
+): Promise<{ info?: string; problem?: string }> {
+	const role = SITE_PREDEFINED_ROLES[siteId]?.appRole;
+	if (!role || role === 'super_admin' || role === 'neighborhood_admin') return {};
+	const prev = prevEmail?.trim().toLowerCase() ?? '';
+	const next = nextEmail?.trim().toLowerCase() ?? '';
+	if (!prev || prev === next || (await lookupAppRole(prev)) !== role) return {};
+	if (await setAppRole(jwt, prev, 'user')) return { info: `הרשאת הניהול באתר של ${prev} הוסרה` };
+	console.warn('[site-admins] demote failed', siteId);
+	return { problem: `${prev} עדיין עם הרשאת ניהול באתר (ההסרה נכשלה) — שמרו שוב` };
+}
+
 /**
  * מינוי בפאנל הרשת → הרשאת ניהול גם באתר עצמו (app_role ב-Strapi המשותף, שאותו האתר בודק).
- * לא דורסים תפקיד של אתר אחר ולא מסירים הרשאות אוטומטית — רק אומרים מה קרה ומה לעשות.
- * info = קיבל הרשאה; problem = צריך פעולה.
+ * לא דורסים תפקיד של אתר אחר. רכז שהוחלף או שמינויו בוטל מאבד את ההרשאה (demotePrevAdmin).
+ * info = מה קרה; problem = צריך פעולה.
  */
 export async function syncAppRole(
 	jwt: string,
@@ -413,25 +450,16 @@ export async function syncAppRole(
 		} else if (current === null) {
 			problems.push(`${next} עוד לא נרשם ברשת ולכן אין לו ניהול באתר — שיירשם, ואז שמרו שוב`);
 		} else if (current === '' || current === 'user' || current === 'authenticated') {
-			const ok = await fetch(`${STRAPI_URL}/api/network-users/set-role`, {
-				method: 'POST',
-				headers: { Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json' },
-				body: JSON.stringify({ email: next, appRole: role }),
-				signal: AbortSignal.timeout(8_000)
-			})
-				.then((r) => r.ok)
-				.catch(() => false);
-			roleCache.delete(next);
-			if (ok) info = `נשמר ✓ ${next} קיבל גם הרשאת ניהול באתר`;
+			if (await setAppRole(jwt, next, role)) info = `נשמר ✓ ${next} קיבל גם הרשאת ניהול באתר`;
 			else problems.push('הרשאת הניהול באתר לא נשמרה — שמרו שוב');
 		} else if (current !== role) {
 			problems.push(`ל-${next} כבר יש תפקיד אחר (${current}), ולכן לא ניתנה הרשאת ניהול באתר הזה`);
 		}
 	}
 
-	if (prev && prev !== next && (await lookupAppRole(prev)) === role) {
-		problems.push(`${prev} עדיין עם הרשאת ניהול באתר — להסרה: מסך האדמינים שבאתר עצמו`);
-	}
+	const demoted = await demotePrevAdmin(jwt, siteId, prev, next);
+	if (demoted.info) info = [info ?? 'נשמר ✓', demoted.info].join(' · ');
+	if (demoted.problem) problems.push(demoted.problem);
 	if (problems.length) console.warn('[site-admins] role sync', siteId, problems.length);
 	return { info, problem: problems.join(' · ') || undefined };
 }

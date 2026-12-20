@@ -42,9 +42,25 @@
 			: (SITE_PREDEFINED_ROLES['state_auditor']?.roleTitle ?? '')
 	);
 
-	let showInAbout = $state(true);
+	// הרכז הקיים של האתר (ידוע רק כשהמודאל נפתח משורת אתר). כשיש כזה והוא אדם אחר —
+	// אין ברירת מחדל: חייבים לבחור החלפה או סגן (showInAbout=null עד הבחירה).
+	const currentAdminName = $derived.by(() => {
+		const a = site?.admin;
+		if (!a?.adminName?.trim()) return '';
+		const sameEmail = !!a.adminEmail && a.adminEmail.trim().toLowerCase() === selectedUser?.email?.trim().toLowerCase();
+		return sameEmail ? '' : a.adminName.trim();
+	});
+	// svelte-ignore state_referenced_locally
+	const needsChoice = !!site?.admin?.adminName?.trim();
+	let showInAbout = $state<boolean | null>(needsChoice ? null : true);
 	let saving = $state(false);
 	let errorMsg = $state('');
+	// אחרי שמירה שהורידה הרשאה מהרכז הקודם: נשארים פתוחים ואומרים מה קרה
+	let done = $state<{ msg: string; payload: Parameters<typeof onassigned>[0] } | null>(null);
+	function close() {
+		if (done) onassigned(done.payload);
+		onclose();
+	}
 
 	// טעינת משתמשים בעת הקלדה
 	let debounceTimer: ReturnType<typeof setTimeout>;
@@ -114,6 +130,11 @@
 			return;
 		}
 
+		if (showInAbout === null && currentAdminName) {
+			errorMsg = `בחרו למטה: להחליף את ${currentAdminName} או למנות לו סגן`;
+			return;
+		}
+
 		saving = true;
 		errorMsg = '';
 
@@ -134,14 +155,14 @@
 					communityId: String(selectedUser.id),
 					avatarUrl: selectedUser.avatarUrl ?? '',
 					appRole,
-					showInAbout
+					showInAbout: showInAbout !== false
 				})
 			});
 
 			const jsonRes = await res.json();
 			if (!res.ok) throw new Error(jsonRes.error || 'ההכתרה נכשלה');
 
-			onassigned({
+			const payload = {
 				siteId: effectiveSiteId,
 				adminName: jsonRes.adminName,
 				adminEmail: jsonRes.adminEmail,
@@ -149,7 +170,12 @@
 				role: jsonRes.role,
 				showInAbout: jsonRes.showInAbout !== false,
 				historyEntry: jsonRes.historyEntry
-			});
+			};
+			if (jsonRes.notice) {
+				done = { msg: `${jsonRes.adminName} מונה. ${jsonRes.notice}`, payload };
+				return;
+			}
+			onassigned(payload);
 			onclose();
 		} catch (err: any) {
 			errorMsg = err?.message || 'שגיאה בשמירה';
@@ -174,7 +200,7 @@
 		pointerDownOnBackdrop = e.target === e.currentTarget;
 	}}
 	onclick={(e) => {
-		if (pointerDownOnBackdrop && e.target === e.currentTarget) onclose();
+		if (pointerDownOnBackdrop && e.target === e.currentTarget) close();
 		pointerDownOnBackdrop = false;
 	}}
 >
@@ -198,7 +224,7 @@
 			</div>
 			<button
 				type="button"
-				onclick={onclose}
+				onclick={close}
 				class="flex h-7 w-7 items-center justify-center rounded-lg text-gray-400 hover:bg-white/10 hover:text-white"
 				aria-label="סגירה"
 			>
@@ -373,16 +399,22 @@
 				</div>
 			{/if}
 
-			<!-- בחירת אופן המינוי: החלפה באודותינו או אדמין נוסף ללא דריסה -->
-			<div class="rounded-xl border border-white/10 bg-[#1b2335]/80 p-3 space-y-2">
-				<p class="text-xs font-bold text-gray-200">האם להציג בעמוד אודותינו?</p>
+			<!-- החלפה או סגן: חובה לבחור כשכבר יש רכז, כדי שהקודם לא יישאר אדמין בלי שהתכוונו -->
+			<div class="rounded-xl border p-3 space-y-2 {needsChoice && showInAbout === null ? 'border-amber-400/70 bg-amber-500/10' : 'border-white/10 bg-[#1b2335]/80'}">
+				<p class="text-xs font-bold text-gray-200">
+					{#if currentAdminName}
+						לאתר כבר יש רכז: <span class="text-amber-300">{currentAdminName}</span>. להחליף אותו או למנות לו סגן?
+					{:else}
+						רכז ראשי או סגן?
+					{/if}
+				</p>
 				<label class="flex items-start gap-2 cursor-pointer text-xs text-gray-200">
-					<input type="radio" name="show-in-about" checked={showInAbout} onchange={() => (showInAbout = true)} class="mt-0.5 accent-amber-500" />
-					<span><strong>כן — הצג באודותינו</strong> (יחליף את האדמין הראשי של האתר אם כבר ישנו)</span>
+					<input type="radio" name="show-in-about" checked={showInAbout === true} onchange={() => (showInAbout = true)} class="mt-0.5 accent-amber-500" />
+					<span><strong>{currentAdminName ? `להחליף את ${currentAdminName}` : 'רכז ראשי'}</strong> (יופיע באודותינו. רכז קודם, אם יש, מאבד את הרשאת הניהול באתר ומפסיק לקבל התראות)</span>
 				</label>
 				<label class="flex items-start gap-2 cursor-pointer text-xs text-gray-200">
-					<input type="radio" name="show-in-about" checked={!showInAbout} onchange={() => (showInAbout = false)} class="mt-0.5 accent-emerald-500" />
-					<span><strong>לא — אדמין נוסף ללא דריסה</strong> (יקבל גישת ניהול מלאה באתר + רשות הצבעה ביוצאים לחירות, בלי להופיע באודותינו)</span>
+					<input type="radio" name="show-in-about" checked={showInAbout === false} onchange={() => (showInAbout = false)} class="mt-0.5 accent-emerald-500" />
+					<span><strong>{currentAdminName ? `למנות כסגן של ${currentAdminName}` : 'סגן'}</strong> (שניהם מנהלים את האתר ומקבלים התראות. הרכז הקיים נשאר באודותינו)</span>
 				</label>
 			</div>
 
@@ -394,7 +426,7 @@
 				<ul class="list-disc list-inside space-y-0.5 text-[11px] text-sky-300/90">
 					<li>גישה מלאה ללוח המשימות של הרשת (`/admin`) ורשות הצבעה בתקציב</li>
 					<li>הענקת הרשאת אדמין ב-Strapi (`app_role`) עבור האתר שהוא מנהל</li>
-					{#if showInAbout}
+					{#if showInAbout !== false}
 						<li>הצגת כרטיס הרכז בעמוד האודות ובפרטי יצירת הקשר באתר</li>
 					{:else}
 						<li>שמירה על האדמין הקיים באודותינו ללא דריסה</li>
@@ -404,17 +436,23 @@
 		</div>
 
 		<!-- כפתורי פעולה -->
-		<div class="flex items-center justify-end gap-2 border-t border-white/10 px-5 py-3.5">
+		<div class="flex flex-wrap items-center justify-end gap-2 border-t border-white/10 px-5 py-3.5">
+			{#if done}
+				<p class="w-full text-xs font-bold text-emerald-300" role="status">✓ {done.msg}</p>
+			{:else if errorMsg}
+				<p class="w-full text-xs font-bold text-red-300" role="alert">{errorMsg}</p>
+			{/if}
 			<button
 				type="button"
-				onclick={onclose}
+				onclick={close}
 				class="rounded-xl border border-white/10 bg-transparent px-4 py-2 text-xs font-bold text-gray-300 hover:bg-white/10"
 			>
-				ביטול
+				{done ? "סגירה" : "ביטול"}
 			</button>
 			<button
 				type="button"
 				onclick={crown}
+				hidden={!!done}
 				disabled={!selectedUser || saving}
 				class="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-pink-600 px-5 py-2 text-xs font-black text-white shadow-lg transition hover:opacity-90 disabled:opacity-40"
 			>

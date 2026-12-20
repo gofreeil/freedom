@@ -300,6 +300,8 @@ export const actions: Actions = {
 			siteId,
 			removed: true,
 			notice: sync.problem,
+			// ביטול מינוי מוריד גם את הרשאת הניהול באתר — השורה אומרת את זה
+			info: sync.info?.replace('נשמר ✓', 'הוסר'),
 			historyEntry: {
 				kind: 'site',
 				siteId,

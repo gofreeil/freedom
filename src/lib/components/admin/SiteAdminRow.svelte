@@ -101,7 +101,26 @@
 	function flashOk(msg: string) {
 		status = { type: 'ok', msg };
 		clearTimeout(statusTimer);
-		statusTimer = setTimeout(() => (status = null), 2000);
+		// הודעה שמסבירה מה קרה (הרשאה ניתנה/הוסרה) נשארת מספיק זמן לקרוא
+		statusTimer = setTimeout(() => (status = null), msg.length > 12 ? 9000 : 2000);
+	}
+
+	// החלפת אימייל של רכז קיים = אדם אחר: שואלים קודם אם להחליף אותו (הוא מאבד את הרשאת
+	// הניהול באתר) או למנות סגן. בלי השאלה הרכז הקודם נשאר אדמין, או הוסר בלי שהתכוונו.
+	let askReplace = $state(false);
+	let replaceOk = false;
+	function revertAdminFields() {
+		askReplace = false;
+		name = site.admin?.adminName ?? "";
+		role = site.admin?.role ?? "";
+		email = site.admin?.adminEmail ?? "";
+		phone = site.admin?.phone ?? "";
+		communityId = site.admin?.communityId ?? "";
+	}
+	function confirmReplace() {
+		replaceOk = true;
+		askReplace = false;
+		formEl.requestSubmit();
 	}
 
 	const hasAdmin = $derived(!!site.admin);
@@ -292,8 +311,16 @@
 	style="display: contents"
 	novalidate
 	bind:this={formEl}
-	use:enhance={({ action }) => {
+	use:enhance={({ action, cancel }) => {
 		const isRemove = action.search.includes('remove');
+		const prevEmail = site.admin?.adminEmail?.trim().toLowerCase() ?? '';
+		if (!isRemove && prevEmail && prevEmail !== email.trim().toLowerCase() && !replaceOk) {
+			askReplace = true;
+			cancel();
+			return;
+		}
+		replaceOk = false;
+		askReplace = false;
 		busy = true;
 		clearTimeout(statusTimer);
 		status = null;
@@ -662,6 +689,15 @@
 				dir="ltr"
 				class="{inputCls} max-w-[220px] text-right"
 			/>
+		</div>
+	{/if}
+
+	{#if askReplace}
+		<div class="col-span-full -mt-0.5 flex flex-wrap items-center gap-2 rounded-lg border border-amber-400/60 bg-amber-500/10 px-2.5 py-2 text-xs font-semibold text-amber-100" role="alert">
+			<span>האימייל של הרכז ב{site.name} השתנה. להחליף את {site.admin?.adminName} או למנות לו סגן?</span>
+			<button type="button" onclick={confirmReplace} title="הרכז החדש נשמר; הקודם מאבד את הרשאת הניהול באתר ומפסיק לקבל התראות" class="rounded-lg bg-amber-500 px-3 py-1.5 font-black text-black hover:bg-amber-400">להחליף אותו</button>
+			<button type="button" onclick={() => { revertAdminFields(); oncrown?.(site); }} title="הרכז הקיים נשאר; פותח חיפוש משתמש למינוי סגן" class="rounded-lg border border-emerald-400/60 px-3 py-1.5 font-bold text-emerald-200 hover:bg-emerald-500/15">למנות סגן</button>
+			<button type="button" onclick={revertAdminFields} class="rounded-lg border border-white/15 px-3 py-1.5 font-bold text-gray-300 hover:bg-white/10">ביטול</button>
 		</div>
 	{/if}
 
