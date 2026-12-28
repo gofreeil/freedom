@@ -119,7 +119,7 @@ export function backendWillSms(u: StrapiUserRow): boolean {
 	return !Array.isArray(p.groups) || p.groups.map(String).includes('other');
 }
 
-export async function sendSms(phone: string, message: string, jwt?: string): Promise<void> {
+export async function sendSms(phone: string, message: string, jwt?: string, inbox = true): Promise<void> {
 	const token = STRAPI_TOKEN || jwt || '';
 	const res = await fetch(`${STRAPI_URL}/api/admin/sms/send`, {
 		method: 'POST',
@@ -127,7 +127,8 @@ export async function sendSms(phone: string, message: string, jwt?: string): Pro
 			Authorization: `Bearer ${token}`,
 			'Content-Type': 'application/json'
 		},
-		body: JSON.stringify({ message, recipients: [{ phone }] }),
+		// inbox: שתי ההודעות שנשלחות מכאן כבר נכתבו לתיבה, ומי שיש לו אפליקציה מקבל משם התראה במקום SMS
+		body: JSON.stringify({ message, recipients: [{ phone }], inbox }),
 		signal: AbortSignal.timeout(20_000)
 	});
 	if (!res.ok) throw new Error(`sms send ${res.status}`);

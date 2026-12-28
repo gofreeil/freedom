@@ -113,7 +113,7 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
 	const message = lines.join('\n');
 
 	try {
-		await sendSms(targetPhone, message, jwt);
+		await sendSms(targetPhone, message, jwt, false);
 		return json({ ok: true, phone: targetPhone });
 	} catch (e) {
 		console.error('[team-board/reminder] sms failed:', e);
