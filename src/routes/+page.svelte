@@ -290,7 +290,7 @@
 	let { data }: { data: PageData } = $props();
 
 	const DEFAULT_VIDEO_EMBED = 'https://tv.gofreeil.com/videoEmbed/115?autoplay=1';
-	const DEFAULT_VIDEO_POSTER = 'https://tv.gofreeil.com/videos/video_261203202825_v0908/video_261203202825_v0908.jpg';
+	const DEFAULT_VIDEO_POSTER = '/images/tv-video.webp';
 
 	// הסרטון נטען רק בלחיצה - מאיץ משמעותית את טעינת הדף.
 	// כשיש "שידור חי" פעיל בחירות TV, מחליף אוטומטית את הסרטון הקבוע.
