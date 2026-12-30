@@ -316,6 +316,7 @@
 				// שגיאת רשת רגעית - משאירים מצב קיים
 			}
 		};
+		if (!liveStream) refreshLive();
 		const id = setInterval(refreshLive, 60_000);
 		return () => clearInterval(id);
 	});
